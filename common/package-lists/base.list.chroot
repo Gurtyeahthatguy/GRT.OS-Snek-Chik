@@ -13,3 +13,7 @@ grub-efi-amd64-signed
 # Firmware for wifi and graphics that would otherwise leave the machine offline
 # or at 800x600. non-free-firmware is in the archive areas for this reason alone.
 firmware-linux-free
+
+# Needed by /usr/libexec/grt/selftest, and by anyone checking the claims by hand.
+iproute2
+kmod

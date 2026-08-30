@@ -1,0 +1,113 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Checks that this system is what its documentation says it is.
+#
+# Run it yourself:   sudo /usr/libexec/grt/selftest
+#
+# Every claim in docs/ARCHITECTURE.md that can be checked from inside a running
+# system is checked here. A claim that cannot be tested does not belong in the
+# documentation, and a test that never fails is not a test — so this is also the
+# list of things a change is allowed to break loudly.
+set -u
+
+pass=0; fail=0; skip=0
+ok()   { pass=$((pass+1)); echo "  ok       $1"; }
+bad()  { fail=$((fail+1)); echo "  FAIL     $1"; [ $# -gt 1 ] && echo "           $2"; }
+none() { skip=$((skip+1)); echo "  skip     $1"; }
+
+sysctl_is() {
+	got=$(sysctl -n "$1" 2>/dev/null) || { none "$1 (not present on this kernel)"; return; }
+	[ "$got" = "$2" ] && ok "$1 = $2" || bad "$1" "expected $2, got $got"
+}
+
+PROFILE=$(cat /etc/grt-os/profile 2>/dev/null || echo unknown)
+echo
+echo "GRT OS self test — profile: $PROFILE"
+echo
+
+echo "network"
+listening=$(ss -tulpnH 2>/dev/null | grep -v '127.0.0.1\|::1' | grep -c . || true)
+[ "${listening:-0}" -eq 0 ] \
+	&& ok "no listening services (ss -tulpn is empty)" \
+	|| bad "listening services found" "$(ss -tulpnH 2>/dev/null | grep -v '127.0.0.1\|::1')"
+
+for chain in input forward output; do
+	if nft list chain inet grt "$chain" 2>/dev/null | grep -q 'policy drop'; then
+		ok "firewall chain '$chain' policy is drop"
+	else
+		bad "firewall chain '$chain'" "policy is not drop, or the ruleset is not loaded"
+	fi
+done
+
+grep -q 'cloned-mac-address=random' /etc/NetworkManager/conf.d/00-grt-privacy.conf 2>/dev/null \
+	&& ok "MAC randomised per connection" \
+	|| bad "MAC randomisation" "not configured, or configured as 'stable'"
+
+if grep -rq 'uri=$' /etc/NetworkManager/conf.d/ 2>/dev/null && \
+   ! ls /usr/lib/NetworkManager/conf.d/*connectivity* >/dev/null 2>&1; then
+	ok "no connectivity check phoning home"
+else
+	bad "connectivity check" "NetworkManager still has a connectivity URI"
+fi
+
+echo
+echo "kernel"
+sysctl_is kernel.kptr_restrict 2
+sysctl_is kernel.dmesg_restrict 1
+sysctl_is kernel.unprivileged_bpf_disabled 1
+sysctl_is net.core.bpf_jit_harden 2
+sysctl_is fs.protected_symlinks 1
+sysctl_is fs.suid_dumpable 0
+
+for p in slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none; do
+	grep -qw -- "$p" /proc/cmdline && ok "boot parameter $p" || bad "boot parameter $p" "missing from /proc/cmdline"
+done
+
+echo
+echo "mandatory access control"
+if aa-status --enabled 2>/dev/null; then
+	enforcing=$(aa-status --enforced 2>/dev/null || echo 0)
+	complaining=$(aa-status --complaining 2>/dev/null || echo 0)
+	[ "$enforcing" -gt 0 ] && ok "AppArmor enforcing $enforcing profile(s)" || bad "AppArmor" "enabled but enforcing nothing"
+	[ "$complaining" -eq 0 ] && ok "no profiles in complain mode" || bad "AppArmor" "$complaining profile(s) only log, they do not block"
+else
+	bad "AppArmor" "not enabled — check apparmor=1 security=apparmor on the cmdline"
+fi
+
+echo
+echo "profile-specific"
+case "$PROFILE" in
+	chik)
+		sysctl_is kernel.unprivileged_userns_clone 0
+		sysctl_is kernel.yama.ptrace_scope 2
+		sysctl_is kernel.sysrq 0
+		for p in mitigations=on lockdown=confidentiality module.sig_enforce=1; do
+			grep -qw -- "$p" /proc/cmdline && ok "boot parameter $p" || bad "boot parameter $p" "missing"
+		done
+		[ -z "$(swapon --show --noheadings 2>/dev/null)" ] && ok "no swap active" || bad "swap" "swap is active on a system that must not have it"
+		dpkg -l bluez 2>/dev/null | grep -q '^ii' && bad "bluetooth" "bluez is installed; Chik must not carry it" || ok "bluetooth stack absent, not merely disabled"
+		modprobe -n uvcvideo 2>/dev/null && bad "camera" "uvcvideo can still be loaded" || ok "camera module refused by modprobe"
+		dpkg -l flatpak 2>/dev/null | grep -q '^ii' && bad "flatpak" "installed on Chik" || ok "no flatpak"
+		;;
+	snek)
+		sysctl_is kernel.unprivileged_userns_clone 1
+		sysctl_is kernel.yama.ptrace_scope 1
+		[ -s /etc/grt-os/tradeoffs ] && ok "/etc/grt-os/tradeoffs is present and non-empty" || bad "tradeoffs" "the file the design document promises is missing"
+		dpkg -l flatpak 2>/dev/null | grep -q '^ii' && ok "flatpak present for the gaming context" || bad "flatpak" "missing"
+		;;
+	*)
+		none "profile not recorded in /etc/grt-os/profile"
+		;;
+esac
+
+echo
+echo "telemetry"
+for pkg in popularity-contest avahi-daemon cups-daemon openssh-server exim4-base modemmanager; do
+	dpkg -l "$pkg" 2>/dev/null | grep -q '^ii' && bad "$pkg is installed" || ok "$pkg absent"
+done
+
+echo
+echo "$pass passed, $fail failed, $skip skipped"
+echo "GRT-SELFTEST-RESULT: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL)"
+[ "$fail" -eq 0 ]

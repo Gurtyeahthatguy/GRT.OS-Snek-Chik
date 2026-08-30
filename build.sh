@@ -62,6 +62,12 @@ for d in package-lists includes.chroot hooks flatpak-overrides; do
 	fi
 done
 
+# The selftest and anything else that needs to know which system it is running on
+# reads this file. Written here rather than in a hook so it cannot disagree with
+# the profile that was actually built.
+mkdir -p "$BUILD/config/includes.chroot/etc/grt-os"
+printf '%s\n' "$PROFILE" > "$BUILD/config/includes.chroot/etc/grt-os/profile"
+
 mkdir -p "$BUILD/config/packages.chroot"
 "$ROOT/scripts/check-manifest.sh" \
 	"$ROOT/installer/manifests/software.yaml" \
@@ -75,6 +81,20 @@ mkdir -p "$BUILD/config/packages.chroot"
 # shellcheck source=/dev/null
 . "$ROOT/profiles/$PROFILE/profile.env"
 
+# Everything a profile may set has to cross into the container explicitly. The
+# first version of this script sourced profile.env and then forwarded only two of
+# the three variables, so Chik's entire boot-time hardening was missing from the
+# ISO and nothing said so. If you add a GRT_* knob to a profile, add it below.
+for v in GRT_ARCHIVE_AREAS GRT_BOOTAPPEND_EXTRA; do
+	eval "val=\${$v-__unset__}"
+	if [ "$val" = "__unset__" ]; then
+		echo "profiles/$PROFILE/profile.env does not set $v." >&2
+		echo "Set it, even to the empty string: a profile that adds nothing should" >&2
+		echo "say so, not leave the reader guessing whether it was forgotten." >&2
+		exit 1
+	fi
+done
+
 # ---- build ----------------------------------------------------------------
 "$ENGINE" build -t "$IMAGE" -f "$ROOT/Containerfile" "$ROOT"
 
@@ -82,12 +102,35 @@ mkdir -p "$BUILD/config/packages.chroot"
 	-v "$BUILD:/build:Z" \
 	-e GRT_PROFILE="$PROFILE" \
 	-e GRT_ARCHIVE_AREAS="$GRT_ARCHIVE_AREAS" \
+	-e GRT_BOOTAPPEND_EXTRA="${GRT_BOOTAPPEND_EXTRA:-}" \
 	"$IMAGE" \
 	bash -c 'set -e; cd /build; lb clean --purge >/dev/null 2>&1 || true; lb config; lb build'
 
 mkdir -p "$ROOT/out"
 ISO="$ROOT/out/grt-$PROFILE-os-$(date +%Y%m%d)-amd64.iso"
 mv "$BUILD"/live-image-amd64.hybrid.iso "$ISO"
+
+# ---- does the ISO carry the parameters this profile asked for? -------------
+# Reads the command line back out of the image rather than trusting that the
+# build used what it was given. The first build of Chik shipped with none of its
+# hardening parameters and looked completely successful.
+CFG="$(mktemp -d)"
+trap 'rm -rf "$CFG"' EXIT
+"$ENGINE" run --rm -v "$ISO:/iso:ro,Z" -v "$CFG:/out:Z" "$IMAGE" \
+	sh -c 'xorriso -osirrox on -indev /iso -extract /boot/grub/config.cfg /out/config.cfg 2>/dev/null; chmod 0644 /out/config.cfg'
+ISO_CMDLINE="$(grep -m1 -o 'boot=live.*' "$CFG/config.cfg" || true)"
+
+missing=""
+for p in $GRT_BOOTAPPEND_EXTRA; do
+	case " $ISO_CMDLINE " in *" $p "*) ;; *) missing="$missing $p" ;; esac
+done
+if [ -n "$missing" ]; then
+	echo "ERROR: the ISO does not carry these parameters from profiles/$PROFILE:" >&2
+	echo "  $missing" >&2
+	echo "  ISO command line: $ISO_CMDLINE" >&2
+	exit 1
+fi
+echo "boot parameters verified against the ISO"
 ( cd "$ROOT/out" && sha256sum "$(basename "$ISO")" > "$(basename "$ISO").sha256" )
 
 echo
