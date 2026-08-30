@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# Single source of truth for the installer's Office and Antivirus pages.
+#
+# state: available | not_ready
+#   available  -> selectable. The .deb MUST exist in config/packages.chroot/,
+#                 or scripts/check-manifest.sh fails the build.
+#   not_ready  -> shown in red, labelled "not ready", checkbox disabled.
+#                 Listed rather than hidden, so the user sees where the suite is going.
+#
+# Colour is never the only signal: red + the words + a disabled control.
+
+office:
+  - id: grt-read
+    name: GRT Read
+    note: PDF reading and editing
+    state: available
+    package: grt-read_*_amd64.deb
+
+  - id: grt-graphs
+    name: GRT Graphs
+    note: Diagrams, graphs, nodes
+    state: available
+    package: grt-graphs_*_amd64.deb
+
+  - id: grt-slides
+    name: GRT Slides
+    note: Presentations
+    state: available
+    package: grt-slides_*_amd64.deb
+
+  - id: grt-paper
+    name: GRT Paper
+    note: Word processing
+    state: available
+    package: grt-paper_*_amd64.deb
+
+  - id: grt-notes
+    name: GRT Notes / Dates
+    note: Notes and calendar
+    state: not_ready
+
+  - id: grt-grid
+    name: GRT Grid
+    note: Spreadsheets
+    state: not_ready
+
+  - id: grt-tables
+    name: GRT Tables
+    note: Databases
+    state: not_ready
+
+antivirus:
+  - id: grt-sentry
+    name: GRT Sentry
+    note: >-
+      On-demand scanner. Nothing runs unless asked: no resident scanner,
+      no polling. Recommended.
+    state: available
+    package: grt-sentry_*_amd64.deb
+    options:
+      - id: virustotal
+        name: VirusTotal lookups
+        default: false
+        note: >-
+          Sends file hashes to an external service. Off by default; the firewall
+          exception is created only if enabled. Everything else in Sentry works offline.
+        secret:
+          id: virustotal_api_key
+          optional: true
+          # Written only to ~/.config/grt-sentry/config.toml, mode 0600.
+          # NEVER to /etc/grt-os/install.yaml, which records `virustotal: enabled` alone.
+          destination: ~/.config/grt-sentry/config.toml
+          mode: "0600"
+          record_in_answer_file: false
+
+assistant:
+  - id: grt-assistant
+    name: GRT Assistant
+    note: Local offline AI. ~5 GB, downloaded after install, then runs with no network.
+    state: available
+    download: true

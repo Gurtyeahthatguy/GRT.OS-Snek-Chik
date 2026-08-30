@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Phase 6. Chik ships no Flatpak: nothing here needs unprivileged user namespaces,
+# which is what lets kernel.unprivileged_userns_clone=0 be a default rather than a wish.
+# Bluetooth is absent rather than disabled — see GRT Chik OS/DESIGN.md.
+secure-delete

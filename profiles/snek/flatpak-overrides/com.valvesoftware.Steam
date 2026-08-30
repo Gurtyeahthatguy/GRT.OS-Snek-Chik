@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Phase 7. Ships preconfigured so the user never has to know this file exists;
+# Flatseal is installed so anyone can inspect or change it through a GUI.
+# Rationale for every line: GRT Snek OS/DESIGN.md, "Gaming — the isolated context".
+[Context]
+# Steam must not see the user's documents. !host is the safety net behind !home.
+filesystems=!home;!host;~/Games;
+# GPU access only. Never devices=all, which would hand over input and USB too.
+devices=dri;
+# Unavoidable, and this is exactly where OpSec ends. The user is told so on first launch.
+shared=network;ipc;
+sockets=x11;wayland;pulseaudio;

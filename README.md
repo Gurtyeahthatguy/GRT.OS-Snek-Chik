@@ -1,0 +1,78 @@
+# GRT OS — Snek & Chik
+
+Two Debian-based live distributions built from **one source tree** and **two build profiles**.
+
+Status: planning. No code written yet.
+
+| | **GRT Snek OS** | **GRT Chik OS** |
+|---|---|---|
+| For | Daily driver with privacy defaults | Hardened workstation, opsec first |
+| Gaming | Yes, in an isolated Flatpak context | No. Not a setting, not present |
+| Proprietary GPU drivers | Optional, explicit choice | Never installed |
+| Priority order | Security > OpSec > Gaming > Ease > Light | Security > OpSec > Ease > Light |
+| Unprivileged user namespaces | Enabled (Flatpak needs them) | Disabled |
+| Browsers offered | Firefox · Brave · Tor Browser | Firefox (hardened) · Tor Browser |
+| Persistence | Live-first, optional LUKS | Live-first, optional LUKS, harder warnings |
+| RAM wipe on shutdown | No | Yes |
+| GRT suite | Preinstalled | Preinstalled |
+| Licence (own components) | MIT | MIT |
+
+Neither is Tails. Neither aims at anonymity against a state-level adversary.
+Chik gets closer than Snek, but if that is your threat model, use Tails or Qubes.
+This sentence stays in both READMEs.
+
+## Why one tree
+
+The hard part of a distribution is not the first ISO, it is the fourteenth month.
+Every Debian CVE, point release and broken driver becomes yours — once per distribution.
+
+Two separate projects means paying that twice. One tree with two profiles means paying it
+about 1.2 times: shared hardening, shared installer, shared suite integration, and a small
+per-profile delta. **Any change that cannot be expressed as a profile delta does not belong
+in this project.**
+
+## Layout
+
+```
+grt-os/
+├── LICENSE                       MIT — see docs/LICENSING.md for scope
+├── build.sh                      ./build.sh snek | ./build.sh chik
+├── common/                       everything both systems share
+│   ├── package-lists/            hand-curated base
+│   ├── includes.chroot/          hardening, sysctl, AppArmor, NetworkManager
+│   └── hooks/                    build-time scripts
+├── profiles/
+│   ├── snek/                     gaming context, driver choice, Flatpak overrides
+│   └── chik/                     stricter sysctl, module blacklist, VPN kill switch
+├── installer/                    one installer, driven by a per-profile manifest
+└── docs/
+    ├── PRIORITIES.md             the tie-breaker list and its trade-offs
+    ├── ARCHITECTURE.md           how the profiles differ, and why
+    ├── INSTALLER.md              custom installer design
+    ├── GRT-INTEGRATION.md        suite and product-line integration
+    ├── LICENSING.md              what MIT covers and what it does not
+    ├── ROADMAP.md                phased plan, and where the profiles fork
+    └── MAINTENANCE.md            who is on duty, and the twelve-month checkpoint
+```
+
+## Documents
+
+- [GRT Snek OS design](GRT%20Snek%20OS/DESIGN.md)
+- [GRT Chik OS design](GRT%20Chik%20OS/DESIGN.md)
+- [Shared architecture](docs/ARCHITECTURE.md)
+- [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Licensing](docs/LICENSING.md)
+
+## Maintenance
+
+Owned by the GRT Project. Release owner: GRT Project. Weekly on-duty rota, minimum two
+people able to build and sign a release, twelve-month checkpoint — see
+[MAINTENANCE.md](docs/MAINTENANCE.md).
+
+## Open decisions
+
+- Names on the rota, the security contact, and the installer owner
+- Release cadence: follow Debian point releases, or independent
+- Whether Chik ships a hardened Firefox profile or leaves Firefox stock
+- Before writing code: does Bazzite already cover Snek, and Kicksecure already cover Chik?
+  If so, contributing the GRT suite and a hardening profile upstream delivers more than
+  maintaining two distributions.

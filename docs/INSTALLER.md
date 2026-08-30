@@ -1,0 +1,187 @@
+# The installer
+
+The installer is what distinguishes these distributions. Most privacy distros impose choices;
+this one explains them and lets the user decide. Every option carries a one-line note on what
+it implies. **The installer teaches while it installs.**
+
+Decision taken: **a custom installer, not a Calamares fork.** Calamares' module model fights
+the teaching flow — its pages assume a configuration wizard, not an explanation. One binary
+serves both systems; the profile manifest decides which pages exist.
+
+One caveat worth stating rather than discovering later: writing a custom *frontend* is a few
+weeks of work, writing a custom *partitioner* is where installers eat data. The frontend is
+ours; destructive operations delegate to `sfdisk`, `cryptsetup` and `mkfs` with a dry-run
+preview shown to the user before anything is written. Nothing hand-rolled touches a partition
+table.
+
+## Shape
+
+```
+installer/
+├── core/                 partitioning, LUKS, copy, bootloader — profile-agnostic
+├── ui/                   GTK frontend, one page per decision
+└── manifests/
+    ├── snek.yaml
+    └── chik.yaml
+```
+
+The manifest lists pages, options per page, and the note shown for each option. Adding a VPN
+provider is a manifest edit, not a code change.
+
+```yaml
+# manifests/chik.yaml (excerpt)
+profile: chik
+pages:
+  - threat_model          # chik only
+  - browser
+  - vpn
+  - dns
+  - persistence
+  - gpu: { proprietary: false }   # page renders as information, not a choice
+  - office                # per-module checkboxes, driven by software.yaml
+  - antivirus             # GRT Sentry, VirusTotal off by default
+```
+
+## Pages
+
+### Threat model — Chik only, shown first
+States plainly what Chik does and does not protect against, and names Tails and Qubes as the
+correct answer for a state-level adversary. A user who needs those should learn it before
+installing, not from a forum thread afterwards.
+
+### Browser
+
+| Option | Note shown to user | Snek | Chik |
+|---|---|---|---|
+| Firefox | Hardened config, telemetry off | yes | yes |
+| Brave | Chromium-based, built-in blocking, ships its own crypto/ads components | yes | no |
+| Tor Browser | Not a system default browser — installed as a separate application | yes | yes |
+
+Tor Browser must never be set as the default handler, on either system. Its protection depends
+on all users looking identical; using it as a general-purpose browser breaks that.
+
+### VPN
+Proton · Mullvad · None. "None" is a first-class option, not a hidden one.
+
+On Chik, selecting a provider also installs a kill switch: if the tunnel drops, the firewall
+blocks all traffic rather than falling back to the clear. On Snek the kill switch is offered
+and defaults on.
+
+### DNS
+System default · Proton · Mullvad · Quad9 · Cloudflare · custom. Each entry states who operates
+the resolver and what their logging policy claims. DoH or DoT enabled whichever is picked.
+
+### GPU drivers
+
+| Option | Note shown to user |
+|---|---|
+| Open source (nouveau / amdgpu / i915) | Default. Fully auditable |
+| Proprietary NVIDIA / AMD | **Snek only.** Required for most gaming. Closed binary blob running in kernel space — not covered by any sandbox |
+
+Never installed silently on either system. On Chik the page still appears, as a statement that
+the choice was made and why, not as a prompt.
+
+### Persistence
+Live-first is the default on both. The page explains that choosing persistence means the
+session survives seizure of the machine, and that the LUKS passphrase is the only thing
+between an attacker and the data. Chik additionally warns that persistence is the single
+largest reduction in its guarantees.
+
+### Office — the GRT suite
+
+**Every module is installed individually.** One checkbox per module, never a single "install
+the GRT suite" bundle. A user who wants only GRT Read gets only GRT Read, and the ISO does not
+force seven applications onto someone who asked for one.
+
+| Module | Purpose | State |
+|---|---|---|
+| GRT Read | PDF reading and editing | available |
+| GRT Graphs | Diagrams, graphs, nodes | available |
+| GRT Slides | Presentations | available |
+| GRT Paper | Word processing | available |
+| GRT Notes / Dates | Notes, calendar | **not ready** |
+| GRT Grid | Spreadsheets | **not ready** |
+| GRT Tables | Databases | **not ready** |
+| GRT Assistant | Local offline AI | available, optional download (~5 GB) |
+
+**Modules that are not ready are shown in red and cannot be selected.** They appear in the
+list rather than being hidden, so the user sees what the suite will become and does not go
+looking for a spreadsheet that has no entry anywhere.
+
+Red alone is not enough: roughly 8% of men cannot reliably distinguish it. Every unavailable
+row carries **all three** of a red label, the word `not ready`, and a disabled checkbox — so
+the state survives colour-blindness, a monochrome screen, and a screen reader.
+
+The state comes from a manifest field, not from hardcoded UI. When GRT Grid ships, one line in
+`installer/manifests/software.yaml` turns it green — no installer release required:
+
+```yaml
+- id: grt-grid
+  name: GRT Grid
+  category: office
+  state: not_ready        # available | not_ready
+  package: grt-grid_*.deb
+```
+
+The rule that keeps this honest: **a module is `available` only when its `.deb` is actually in
+`config/packages.chroot/`.** A build hook fails the build if the manifest claims `available`
+for a package that is not there. The installer can never offer something the ISO does not
+carry.
+
+### Antivirus — GRT Sentry
+
+| Option | Note shown to user |
+|---|---|
+| GRT Sentry | On-demand scanner. Nothing runs unless asked: no resident scanner, no polling. Recommended |
+| None | The firewall and AppArmor are the primary defences on both systems |
+
+Sentry is offered on Snek and Chik alike, and it fits both: it is on-demand by design, its
+optional folder watcher and scheduled scan are off until switched on, and it has no resident
+component competing for memory on old hardware.
+
+**VirusTotal lookups are a separate question, asked separately.** Sentry can query VirusTotal
+by file hash, which means outbound traffic to an external service on every unknown file. That
+is a reasonable trade for many users and unacceptable for others, so it is never on by default:
+
+| | Snek | Chik |
+|---|---|---|
+| VirusTotal lookups | offered, default off | offered, default off, with an explicit warning |
+| Firewall exception | added only if enabled | added only if enabled — otherwise Sentry is blocked outbound like everything else |
+| API key | optional, may be entered here or later in Sentry | same |
+
+Everything else in Sentry — hashing, the process and socket monitor, offline GeoIP, autostart
+and integrity baselines, the auth log check — works with no network at all. A user who declines
+VirusTotal still gets a working scanner, and the installer says so, so that declining does not
+feel like disabling the product.
+
+**The API key may be entered during installation** if the user wants it, or left empty and
+added later from Sentry's own settings. The field appears only after VirusTotal lookups are
+enabled, and it is never required to finish the page.
+
+Where the key goes matters more than whether it is asked:
+
+- it is written **only** to Sentry's config, `~/.config/grt-sentry/config.toml`, mode `0600`
+- it is **never** written to `/etc/grt-os/install.yaml`, which records every other choice and
+  is world-readable. That file gets `virustotal: enabled` and nothing else
+- it is never written to the installer log, and the summary screen shows `key set` rather than
+  the value
+- on a live session with no persistence it lives in RAM and dies with the session, like
+  everything else
+
+This is the general rule, not a Sentry special case: **the answer file records that a secret
+was provided, never the secret.** Any future GRT application that needs a credential follows
+the same path.
+
+### Other GRT line applications
+
+The same per-application rule applies to anything else from the GRT line: individual
+checkboxes, red and disabled when not ready, and the manifest as the single source of truth.
+See [GRT-INTEGRATION.md](GRT-INTEGRATION.md).
+
+## Rules
+
+- No page may have a silent default that carries a privacy cost
+- Every option shows its implication in one line, in the user's language, before selection
+- The summary screen restates every choice and its consequence before anything is written
+- Choices are written to `/etc/grt-os/install.yaml` so the system can explain itself later,
+  and so a build is reproducible from a recorded answer file

@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# live-build configuration, shared by both profiles.
+# GRT_PROFILE and GRT_ARCHIVE_AREAS are exported by build.sh.
+set -e
+
+: "${GRT_PROFILE:?GRT_PROFILE not set — run through build.sh}"
+: "${GRT_ARCHIVE_AREAS:=main non-free-firmware}"
+
+case "${GRT_PROFILE}" in
+	snek) GRT_NAME="GRT Snek OS" ;;
+	chik) GRT_NAME="GRT Chik OS" ;;
+	*)    echo "unknown profile: ${GRT_PROFILE}" >&2; exit 1 ;;
+esac
+
+lb config noauto \
+	--mode debian \
+	--distribution trixie \
+	--architectures amd64 \
+	--archive-areas "${GRT_ARCHIVE_AREAS}" \
+	--binary-images iso-hybrid \
+	--debian-installer none \
+	--bootloaders "grub-efi syslinux" \
+	--uefi-secure-boot enable \
+	--linux-packages linux-image \
+	--firmware-binary true \
+	--firmware-chroot true \
+	--memtest none \
+	--apt-indices false \
+	--updates true \
+	--security true \
+	--backports false \
+	--iso-application "${GRT_NAME}" \
+	--iso-publisher "GRT; https://github.com/grt; -" \
+	--iso-volume "${GRT_NAME}" \
+	--bootappend-live "boot=live components quiet splash" \
+	"${@}"
+
+# TODO(phase 2): --apt-recommends false, once the package list is curated by hand.
+# Turning it off before the list is complete produces an ISO that boots to a black
+# screen, which is a slower way to learn the same lesson.

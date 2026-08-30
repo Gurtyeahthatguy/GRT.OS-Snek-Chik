@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# XFCE, kept deliberately small. Phase 2 audits every line of this file:
+# each package here is code running on the user's machine and must be justified.
+xserver-xorg
+xserver-xorg-core
+xinit
+
+xfce4-session
+xfwm4
+xfdesktop4
+xfce4-panel
+xfce4-settings
+xfce4-terminal
+thunar
+xfconf
+
+lightdm
+lightdm-gtk-greeter
+
+dbus-x11
+polkitd
+network-manager-gnome
+
+fonts-dejavu-core
