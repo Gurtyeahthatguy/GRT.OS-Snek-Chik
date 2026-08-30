@@ -1,67 +1,73 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Phase 4. Adds a second boot entry that turns persistence on.
+# Phase 4. Adds the boot menu entry that turns persistence on, and a timeout.
 #
-# The reason this is a menu entry rather than a boot parameter on the default
-# entry: with `persistence` on the default command line, live-boot looks for a
-# matching volume on every boot. Anyone who can plug in a USB stick can then put
-# one in front of it. Keeping the parameter off the default entry means the
-# amnesiac boot cannot be influenced by what is plugged in — the user has to
-# choose persistence, at the menu, every time.
+# live-build runs binary hooks with `cd binary` first (see /usr/lib/live/build/
+# binary_hooks), so every path here is relative to the binary tree — no leading
+# "binary/". The first version of this hook had that prefix, so both files were
+# missing, both branches were skipped, and the hook exited 0 having done nothing.
+# That is why the checks below are fatal rather than warnings: a bootloader hook
+# that silently does nothing produces an ISO that looks finished and is not.
 #
-# Runs in the binary stage, where the bootloader configuration already exists, so
-# it appends to what live-build generated instead of shipping a copy of a
-# template that drifts with every live-build release.
+# Why persistence is a menu entry and not a default boot parameter: with
+# `persistence` on the default command line, live-boot looks for a matching
+# volume on every boot, and anyone who can plug in a USB stick can put one in
+# front of it. Off the default entry, the amnesiac boot cannot be influenced by
+# what is plugged in — persistence is chosen, at the menu, every time.
 set -e
 
 PERSIST="persistence persistence-encryption=luks persistence-media=removable-usb persistence-label=grt-persistence"
 
-# live-build writes no `timeout`, and GRUB with no timeout waits for a keypress
-# forever. On a laptop that boots to a menu and stops, which is a bug for anyone
-# who is not looking at the screen. Ten seconds is long enough to reach for the
-# persistence entry and short enough that an unattended boot completes.
+# live-build writes no `timeout`, and GRUB with none waits for a keypress
+# forever: the ISO boots to a menu and stops. Ten seconds is long enough to
+# reach the persistence entry and short enough that an unattended boot finishes.
 GRUB_TIMEOUT=10
 
-grub_cfg=binary/boot/grub/config.cfg
-if [ -f "$grub_cfg" ]; then
-	# Take the kernel and initrd paths from the entry live-build already wrote,
-	# so this does not hardcode a kernel version that changes every point release.
-	linux_line=$(grep -m1 '^[[:space:]]*linux[[:space:]]' "$grub_cfg")
-	initrd_line=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' "$grub_cfg")
+grub_cfg=boot/grub/grub.cfg
+[ -f "$grub_cfg" ] || { echo "E: $grub_cfg not found (cwd: $(pwd))" >&2; exit 1; }
 
-	if ! grep -q '^set timeout=' "$grub_cfg"; then
-		sed -i "1i set timeout=${GRUB_TIMEOUT}" "$grub_cfg"
-		echo "I: set grub timeout to ${GRUB_TIMEOUT}s"
-	fi
-
-	if [ -n "$linux_line" ] && [ -n "$initrd_line" ]; then
-		{
-			echo ""
-			echo "menuentry \"Start with encrypted persistence\" {"
-			echo "${linux_line} ${PERSIST}"
-			echo "${initrd_line}"
-			echo "}"
-		} >> "$grub_cfg"
-		echo "I: added persistence entry to grub"
-	else
-		echo "W: could not read the default grub entry; no persistence entry added" >&2
-	fi
+if ! grep -q '^set timeout=' "$grub_cfg"; then
+	sed -i "1i set timeout=${GRUB_TIMEOUT}" "$grub_cfg"
+	echo "I: grub timeout set to ${GRUB_TIMEOUT}s"
 fi
 
-# BIOS boot goes through isolinux, and a machine that only boots BIOS should not
+# Take the kernel and initrd lines from the entry live-build already wrote, so
+# this does not hardcode a kernel version that changes every point release.
+linux_line=$(grep -m1 '^[[:space:]]*linux[[:space:]]' "$grub_cfg" || true)
+initrd_line=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' "$grub_cfg" || true)
+if [ -z "$linux_line" ] || [ -z "$initrd_line" ]; then
+	echo "E: could not read the default entry out of $grub_cfg" >&2
+	exit 1
+fi
+
+cat >> "$grub_cfg" <<EOF
+
+menuentry "Start with encrypted persistence" {
+${linux_line} ${PERSIST}
+${initrd_line}
+}
+EOF
+echo "I: added persistence entry to grub"
+
+# BIOS boot goes through isolinux; a machine that only boots BIOS should not
 # silently lose the option.
-iso_cfg=binary/isolinux/live.cfg
-if [ -f "$iso_cfg" ]; then
-	append_line=$(grep -m1 '^[[:space:]]*append' "$iso_cfg")
-	kernel_line=$(grep -m1 '^[[:space:]]*kernel' "$iso_cfg")
-	if [ -n "$append_line" ] && [ -n "$kernel_line" ]; then
-		{
-			echo ""
-			echo "label persistence"
-			echo "	menu label ^Start with encrypted persistence"
-			echo "${kernel_line}"
-			echo "${append_line} ${PERSIST}"
-		} >> "$iso_cfg"
-		echo "I: added persistence entry to isolinux"
-	fi
+iso_cfg=isolinux/live.cfg
+[ -f "$iso_cfg" ] || { echo "E: $iso_cfg not found (cwd: $(pwd))" >&2; exit 1; }
+
+kernel_line=$(grep -m1 '^[[:space:]]*linux[[:space:]]' "$iso_cfg" || true)
+append_line=$(grep -m1 '^[[:space:]]*append[[:space:]]' "$iso_cfg" || true)
+initrd_isolinux=$(grep -m1 '^[[:space:]]*initrd[[:space:]]' "$iso_cfg" || true)
+if [ -z "$kernel_line" ] || [ -z "$append_line" ]; then
+	echo "E: could not read the default entry out of $iso_cfg" >&2
+	exit 1
 fi
+
+cat >> "$iso_cfg" <<EOF
+
+label persistence
+	menu label ^Start with encrypted persistence
+${kernel_line}
+${initrd_isolinux}
+${append_line} ${PERSIST}
+EOF
+echo "I: added persistence entry to isolinux"
