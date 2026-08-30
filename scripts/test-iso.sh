@@ -19,6 +19,9 @@ set -euo pipefail
 
 ISO="${1:?usage: test-iso.sh <path to .iso>}"
 [ -f "$ISO" ] || { echo "no such ISO: $ISO" >&2; exit 2; }
+# podman reads a relative -v source as the name of a named volume, and fails with
+# a message about naming rules that says nothing about paths.
+ISO="$(readlink -f "$ISO")"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -41,25 +44,50 @@ qemu-system-x86_64 \
 	-drive if=pflash,format=raw,unit=1,file="$WORK/vars.fd" \
 	-cdrom "$ISO" -boot d \
 	-display none -vga std \
-	-monitor unix:"$WORK/mon",server,nowait \
+	-qmp unix:"$WORK/qmp",server,nowait \
 	-daemonize -pidfile "$WORK/qemu.pid"
 
-# 90s is generous for a live ISO on a cold page cache. Shorter, and a slow host
-# reports a boot failure that is really a timeout.
-for i in $(seq 90); do sleep 1; done
-printf 'screendump %s\n' "$WORK/boot.ppm" | socat - unix-connect:"$WORK/mon" >/dev/null 2>&1 || \
-	echo "screendump failed (install socat to capture the screen)"
+# Generous, because a slow host reporting a boot failure that is really a
+# timeout is the most expensive kind of wrong answer.
+sleep 90
+
+# QEMU 8+ can write the screenshot as PNG itself, so this needs no imagemagick,
+# and QMP over a unix socket needs no socat. python3 is already a build-host
+# requirement.
+mkdir -p "$ROOT/out/test"
+python3 - "$WORK/qmp" "$ROOT/out/test/secureboot.png" <<'PYEOF'
+import json, socket, sys
+sock_path, out_path = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(20)
+s.connect(sock_path)
+f = s.makefile("rw", encoding="utf-8", newline="\n")
+f.readline()  # greeting
+
+def cmd(obj):
+    f.write(json.dumps(obj) + "\n")
+    f.flush()
+    while True:
+        line = f.readline()
+        if not line:
+            raise SystemExit("qmp closed the connection")
+        msg = json.loads(line)
+        if "event" in msg:      # async, not our answer
+            continue
+        return msg
+
+cmd({"execute": "qmp_capabilities"})
+r = cmd({"execute": "screendump",
+         "arguments": {"filename": out_path, "format": "png"}})
+if "error" in r:
+    raise SystemExit("screendump failed: %s" % r["error"])
+PYEOF
+
 kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
 
-if [ -s "$WORK/boot.ppm" ]; then
-	mkdir -p "$ROOT/out/test"
-	if command -v convert >/dev/null 2>&1; then
-		convert "$WORK/boot.ppm" "$ROOT/out/test/secureboot.png"
-	else
-		cp "$WORK/boot.ppm" "$ROOT/out/test/secureboot.ppm"
-	fi
-	echo "   screenshot: out/test/secureboot.*"
-	echo "   Look at it: a desktop or a login greeter means the signed chain held."
+if [ -s "$ROOT/out/test/secureboot.png" ]; then
+	echo "   screenshot: out/test/secureboot.png"
+	echo "   A greeter or a desktop means the signed chain held."
 	echo "   A shim error, a grub rescue prompt or a blank screen means it did not."
 else
 	echo "   no screenshot captured"

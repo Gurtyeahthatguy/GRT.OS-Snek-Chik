@@ -65,6 +65,27 @@ for p in slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 v
 done
 
 echo
+echo "live system"
+# The amnesiac boot must not be looking for a persistence volume at all. If this
+# fails on a default boot, someone put the parameter on the wrong menu entry and
+# a plugged-in USB stick can now influence how this system starts.
+if grep -qw persistence /proc/cmdline; then
+	if grep -qw "persistence-encryption=luks" /proc/cmdline; then
+		none "booted with persistence (encrypted) — this is the second menu entry"
+	else
+		bad "persistence" "enabled without persistence-encryption=luks"
+	fi
+else
+	ok "amnesiac boot: no persistence volume is looked for"
+fi
+
+if mount | grep -q "on / type overlay\|on /run/live"; then
+	ok "running from a live image, not an installed disk"
+else
+	none "not a live session"
+fi
+
+echo
 echo "mandatory access control"
 if aa-status --enabled 2>/dev/null; then
 	enforcing=$(aa-status --enforced 2>/dev/null || echo 0)
@@ -93,6 +114,8 @@ case "$PROFILE" in
 	snek)
 		sysctl_is kernel.unprivileged_userns_clone 1
 		sysctl_is kernel.yama.ptrace_scope 1
+		grep -qw -- "mitigations=auto" /proc/cmdline && ok "boot parameter mitigations=auto" || bad "boot parameter mitigations=auto" "missing"
+		grep -qw -- "mitigations=on" /proc/cmdline && bad "mitigations" "both auto and on are on the command line" || ok "mitigations set once, not twice"
 		[ -s /etc/grt-os/tradeoffs ] && ok "/etc/grt-os/tradeoffs is present and non-empty" || bad "tradeoffs" "the file the design document promises is missing"
 		dpkg -l flatpak 2>/dev/null | grep -q '^ii' && ok "flatpak present for the gaming context" || bad "flatpak" "missing"
 		;;

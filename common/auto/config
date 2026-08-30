@@ -23,7 +23,12 @@ esac
 #   randomize_kstack_offset   moves the kernel stack per syscall
 #   vsyscall=none             removes a fixed-address executable page
 #   apparmor=1 security=apparmor  or the profiles are inert
-GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none mitigations=auto apparmor=1 security=apparmor"
+#
+# mitigations= is deliberately NOT here. Both profiles set it, because the two
+# values differ and a common default plus a profile override puts the parameter
+# on the command line twice with contradictory values. The kernel takes the last
+# one, which means it works and reads as a mistake — the worst combination.
+GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none apparmor=1 security=apparmor"
 GRT_BOOTAPPEND="${GRT_BOOTAPPEND_COMMON} ${GRT_BOOTAPPEND_EXTRA:-}"
 
 lb config noauto \

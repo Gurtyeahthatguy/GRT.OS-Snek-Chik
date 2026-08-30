@@ -117,8 +117,15 @@ mv "$BUILD"/live-image-amd64.hybrid.iso "$ISO"
 CFG="$(mktemp -d)"
 trap 'rm -rf "$CFG"' EXIT
 "$ENGINE" run --rm -v "$ISO:/iso:ro,Z" -v "$CFG:/out:Z" "$IMAGE" \
-	sh -c 'xorriso -osirrox on -indev /iso -extract /boot/grub/config.cfg /out/config.cfg 2>/dev/null; chmod 0644 /out/config.cfg'
-ISO_CMDLINE="$(grep -m1 -o 'boot=live.*' "$CFG/config.cfg" || true)"
+	sh -c 'xorriso -osirrox on -indev /iso -extract /boot/grub/grub.cfg /out/grub.cfg 2>/dev/null; chmod 0644 /out/grub.cfg'
+# grub.cfg holds the menu entries. config.cfg next to it is fonts and theme, and
+# reading that one instead produces an empty command line and a confident,
+# completely wrong failure.
+ISO_CMDLINE="$(grep -m1 -o 'boot=live.*' "$CFG/grub.cfg" || true)"
+if [ -z "$ISO_CMDLINE" ]; then
+	echo "ERROR: could not read a command line out of the ISO — check the extraction" >&2
+	exit 1
+fi
 
 missing=""
 for p in $GRT_BOOTAPPEND_EXTRA; do

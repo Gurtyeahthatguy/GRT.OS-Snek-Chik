@@ -1,0 +1,95 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+#   sudo /usr/libexec/grt/persistence-setup /dev/sdX2
+#
+# Creates the encrypted volume that makes a session survive a power cycle.
+#
+# Nothing about this is automatic and nothing about it is a default. The system
+# boots amnesiac; persistence exists because someone typed this command, or asked
+# the installer for it, and then chose "Start with encrypted persistence" at the
+# boot menu. A live system that quietly starts remembering is a different product
+# from the one the documentation describes.
+set -eu
+
+DEV="${1:-}"
+LABEL="grt-persistence"
+
+usage() {
+	cat <<'EOF'
+usage: persistence-setup <partition>
+
+  <partition>   an existing partition, e.g. /dev/sdb2. It will be ERASED.
+
+Make the partition first, on the same USB stick you booted from:
+
+    sudo cfdisk /dev/sdb
+
+The whole partition becomes a LUKS2 volume. Everything written to your home
+directory afterwards lives inside it, and is unreadable without the passphrase.
+
+What persistence costs you, stated plainly:
+  - the machine now carries evidence that the session happened
+  - the passphrase is the only thing between someone holding this stick and
+    everything on it
+  - on GRT Chik OS this is the single largest reduction in its guarantees
+EOF
+}
+
+[ -n "$DEV" ] || { usage; exit 2; }
+[ "$(id -u)" -eq 0 ] || { echo "must run as root" >&2; exit 1; }
+[ -b "$DEV" ] || { echo "$DEV is not a block device" >&2; exit 1; }
+
+# Refuse the whole disk. Passing /dev/sdb instead of /dev/sdb2 is the mistake
+# that destroys the boot medium you are standing on.
+if [ -d "/sys/class/block/$(basename "$DEV")/device" ]; then
+	echo "$DEV looks like a whole disk, not a partition." >&2
+	echo "Create a partition first and pass that." >&2
+	exit 1
+fi
+
+SIZE=$(lsblk -bdno SIZE "$DEV" 2>/dev/null || echo 0)
+echo
+echo "About to ERASE $DEV ($((SIZE / 1024 / 1024)) MiB) and replace it with an"
+echo "encrypted persistence volume. Everything currently on it is lost."
+echo
+lsblk -o NAME,SIZE,FSTYPE,LABEL,MOUNTPOINT "$DEV" 2>/dev/null || true
+echo
+printf 'Type ERASE to continue: '
+read -r confirm
+[ "$confirm" = "ERASE" ] || { echo "aborted"; exit 1; }
+
+echo
+echo "Choose a passphrase. A long one you can remember beats a short one you"
+echo "cannot: length is what defeats an offline attack on a stolen stick."
+echo
+
+cryptsetup luksFormat --type luks2 --label "$LABEL" "$DEV"
+cryptsetup open "$DEV" grt-persistence-setup
+
+mkfs.ext4 -q -L "$LABEL" /dev/mapper/grt-persistence-setup
+
+MNT=$(mktemp -d)
+mount /dev/mapper/grt-persistence-setup "$MNT"
+
+# Only the home directory persists. Not /etc, not /var: a persistent system
+# configuration is a persistent place for something to hide, and re-applying the
+# hardening from the ISO on every boot is the point of a live system.
+cat > "$MNT/persistence.conf" <<'EOF'
+/home/user union
+EOF
+
+umount "$MNT"
+rmdir "$MNT"
+cryptsetup close grt-persistence-setup
+
+cat <<EOF
+
+Done.
+
+To use it, pick "Start with encrypted persistence" at the boot menu. The default
+entry ignores this volume entirely, so booting normally still leaves no trace.
+
+Only /home/user persists. System configuration is rebuilt from the ISO on every
+boot, which is why the hardening cannot be worn away by something that got in.
+EOF
