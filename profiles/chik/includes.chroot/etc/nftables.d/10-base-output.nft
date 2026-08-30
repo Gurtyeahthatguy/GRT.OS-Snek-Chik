@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Replaces the shared file. Chik allows no plaintext on the wire.
+#
+# Port 80 is gone, which means APT must speak HTTPS — see
+# includes.chroot/etc/apt/sources.list.d/debian.sources.
+# Plain DNS on 53 is gone, which means a resolver must be reachable over DoT or
+# DoH before anything resolves. The installer writes 20-dns-output.nft; until it
+# does, this system deliberately cannot resolve a name.
+
+tcp dport 853 accept  comment "DNS over TLS"
+tcp dport 443 accept  comment "HTTPS, and DNS over HTTPS"
+udp dport 123 accept  comment "NTP. A wrong clock breaks every TLS handshake"

@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Phase 7. Writes down what gaming cost, in a plain file on the installed system.
+# GRT Snek OS/DESIGN.md promises this file exists; this is what makes that true.
+set -e
+
+mkdir -p /etc/grt-os
+cat > /etc/grt-os/tradeoffs <<'EOF'
+Settings this system relaxes, and what it bought.
+
+kernel.unprivileged_userns_clone = 1
+    Relaxed for: Flatpak, which the gaming context is built on.
+    Cost: unprivileged user namespaces are a recurring source of local
+    privilege escalation.
+    GRT Chik OS sets this to 0.
+
+kernel.yama.ptrace_scope = 1
+    Relaxed for: the Steam overlay, which attaches to the game process.
+    Cost: a compromised process can attach to its children.
+    GRT Chik OS sets this to 2.
+
+mitigations=auto
+    Relaxed for: performance on older CPUs.
+    GRT Chik OS uses mitigations=on.
+
+Proprietary GPU drivers, if you chose them at install time
+    Relaxed for: most games will not run acceptably without them.
+    Cost: a closed binary blob runs in kernel space. Flatpak isolates the
+    application; it cannot isolate the driver. This is not a limitation of the
+    configuration, it is a limitation of the approach, and no setting fixes it.
+    GRT Chik OS never installs these.
+
+Network access inside the gaming context
+    This is where OpSec ends. Anything you do while gaming is linked to your
+    gaming identity. Outside that context nothing is shared with it.
+
+Nothing else on this system is relaxed. If you find something that is, it is a
+bug: report it.
+EOF
+chmod 0644 /etc/grt-os/tradeoffs

@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Phase 2. `ss -tulpn` must come back empty on a fresh boot.
+#
+# Two different actions, and the difference matters:
+#   purge   — the code is gone and cannot be started by a mistake or an update
+#   mask    — the code is present but systemd refuses to start it, even on demand
+# Masking is only used where a package cannot be removed without taking half the
+# desktop with it.
+set -e
+
+echo "I: stripping listening services"
+
+# Nothing here has a place on either system. Printing, service discovery and
+# remote login are three separate ways to end up with an open port on a laptop.
+for pkg in \
+	avahi-daemon \
+	cups cups-daemon cups-browsed \
+	openssh-server \
+	rpcbind nfs-common \
+	exim4 exim4-base \
+	telnetd \
+	modemmanager
+do
+	if dpkg -l "$pkg" 2>/dev/null | grep -q '^ii'; then
+		apt-get purge --yes "$pkg"
+	fi
+done
+
+# Debian's own connectivity check is a request to a Debian server on every
+# network change. It is not telemetry, but it is a beacon, and a system that
+# promises "nothing phones home" cannot make an exception for its own vendor.
+rm -f /usr/lib/NetworkManager/conf.d/20-connectivity-debian.conf
+rm -f /etc/NetworkManager/conf.d/20-connectivity-debian.conf
+
+for unit in \
+	avahi-daemon.service avahi-daemon.socket \
+	cups.service cups.socket cups-browsed.service \
+	ssh.service ssh.socket \
+	rpcbind.service rpcbind.socket \
+	debug-shell.service \
+	systemd-hostnamed.service
+do
+	systemctl mask "$unit" 2>/dev/null || true
+done
+
+# apt-daily wakes up and talks to the network on a timer the user did not set.
+# Updates on both systems are a deliberate act, not a background one.
+systemctl mask apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+
+echo "I: services stripped"

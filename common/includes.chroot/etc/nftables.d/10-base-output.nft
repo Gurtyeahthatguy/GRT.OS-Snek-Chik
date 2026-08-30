@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# The enumerated egress set for a system nobody has configured yet.
+# The installer replaces this file according to the DNS and VPN choices.
+
+# DNS. Plain 53 is here because a live session has to resolve before the user
+# has picked a resolver; the installer removes it as soon as DoH or DoT is set.
+udp dport 53 accept
+tcp dport 53 accept
+tcp dport 853 accept  comment "DNS over TLS"
+
+tcp dport 443 accept  comment "HTTPS, and DNS over HTTPS"
+tcp dport 80 accept   comment "HTTP. Chik drops this; see profiles/chik"
+
+udp dport 123 accept  comment "NTP. A clock that is wrong breaks every TLS handshake"

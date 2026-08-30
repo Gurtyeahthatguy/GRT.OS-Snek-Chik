@@ -20,6 +20,7 @@ case "$PROFILE" in
 esac
 
 ENGINE="$(command -v podman || command -v docker || true)"
+export ENGINE
 if [ -z "$ENGINE" ]; then
 	cat >&2 <<'EOF'
 No podman or docker found. Install podman:
@@ -37,7 +38,14 @@ fi
 # from common/ — if it needs to, that setting belongs in both profiles
 # explicitly, not in common. See docs/ARCHITECTURE.md.
 BUILD="$ROOT/.build/$PROFILE"
-rm -rf "$BUILD"
+# Under rootless podman, files the build created as root-in-container belong to a
+# subuid on the host, and a plain rm cannot touch them. `podman unshare` re-enters
+# that user namespace so the cleanup runs as the same uid that made them.
+if [ -d "$BUILD" ]; then
+	rm -rf "$BUILD" 2>/dev/null \
+		|| "$ENGINE" unshare rm -rf "$BUILD" 2>/dev/null \
+		|| { echo "cannot remove $BUILD — try: $ENGINE unshare rm -rf '$BUILD'" >&2; exit 1; }
+fi
 mkdir -p "$BUILD/config"
 
 cp -a "$ROOT/common/auto" "$BUILD/auto"

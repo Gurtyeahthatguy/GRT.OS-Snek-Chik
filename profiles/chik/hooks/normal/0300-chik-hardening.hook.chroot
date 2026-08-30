@@ -1,0 +1,93 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Phase 6. The Chik-only mechanisms that need a service rather than a config file.
+set -e
+
+echo "I: applying Chik hardening"
+
+# --- no swap ------------------------------------------------------------------
+# Swap is plaintext session state on disk. Hibernation is worse: it writes all of
+# memory, keys included. Under persistence the installer may add an encrypted
+# swap with a per-boot random key; there is no unencrypted path.
+systemctl mask swap.target hibernate.target hybrid-sleep.target \
+	suspend-then-hibernate.target systemd-hibernate.service 2>/dev/null || true
+sed -i '/\sswap\s/d' /etc/fstab 2>/dev/null || true
+
+# --- RAM wipe on shutdown -----------------------------------------------------
+# Sets the UEFI MemoryOverwriteRequest bit, which asks the firmware to clear
+# memory on the next boot. This is the mechanism the TCG defined for exactly this
+# and it is far more reliable than a userspace tool racing the power supply.
+#
+# Honest limits, and they belong in the README rather than a footnote:
+#   - it works on the next boot, not at power-off. Pulling the battery out mid-
+#     session defeats it
+#   - firmware that ignores the bit exists, and there is no way to detect that
+#     from the OS
+#   - init_on_free=1 is the real everyday defence: freed pages are already zeroed
+cat > /usr/lib/systemd/system/grt-memory-overwrite.service <<'EOF'
+[Unit]
+Description=Request firmware memory overwrite on next boot (cold boot mitigation)
+DefaultDependencies=no
+Before=shutdown.target
+ConditionPathExists=/sys/firmware/efi/efivars
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/libexec/grt/set-mor-bit
+
+[Install]
+WantedBy=shutdown.target
+EOF
+
+mkdir -p /usr/libexec/grt
+cat > /usr/libexec/grt/set-mor-bit <<'EOF'
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+set -e
+VAR=/sys/firmware/efi/efivars/MemoryOverwriteRequestControl-e20939be-32d4-41be-a150-897f85d49829
+[ -e "$VAR" ] || exit 0
+chattr -i "$VAR" 2>/dev/null || true
+# 4-byte EFI attribute header (NV+BS+RT), then the value 0x01.
+printf '\x07\x00\x00\x00\x01' > "$VAR" 2>/dev/null || true
+EOF
+chmod 0755 /usr/libexec/grt/set-mor-bit
+systemctl enable grt-memory-overwrite.service
+
+# --- microphone muted at boot -------------------------------------------------
+cat > /usr/lib/systemd/system/grt-mute-mic.service <<'EOF'
+[Unit]
+Description=Mute capture devices at boot
+After=sound.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'amixer -q set Capture nocap 2>/dev/null; amixer -q set Capture 0% 2>/dev/null; true'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable grt-mute-mic.service
+
+# --- module loading closed after boot ------------------------------------------
+# kernel.modules_disabled=1 is one-way: nothing can load a module afterwards,
+# including the kernel itself on hotplug. That is the point, and it is also the
+# cost: plugging in a USB wifi adapter after boot will not work. Documented in
+# GRT Chik OS/DESIGN.md rather than discovered.
+cat > /usr/lib/systemd/system/grt-lock-modules.service <<'EOF'
+[Unit]
+Description=Disable kernel module loading for the rest of this boot
+After=multi-user.target systemd-user-sessions.service
+Wants=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/sbin/sysctl -q kernel.modules_disabled=1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable grt-lock-modules.service
+
+echo "I: Chik hardening applied"

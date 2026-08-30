@@ -1,24 +1,66 @@
 # SPDX-License-Identifier: MIT
-# XFCE, kept deliberately small. Phase 2 audits every line of this file:
-# each package here is code running on the user's machine and must be justified.
-xserver-xorg
-xserver-xorg-core
-xinit
+# XFCE, curated by hand with --apt-recommends false.
+#
+# Recommends are off, so anything XFCE would normally pull in sideways has to be
+# named here. That is the point: every line is a package someone chose, and the
+# list is short enough to read in one sitting. When you add one, say why.
 
+# --- X ---
+xserver-xorg-core
+xserver-xorg-input-libinput
+# Open drivers only. Both systems boot on these; on Snek the installer may add a
+# proprietary one afterwards as an explicit choice. See docs/INSTALLER.md.
+xserver-xorg-video-amdgpu
+xserver-xorg-video-nouveau
+xserver-xorg-video-intel
+xserver-xorg-video-fbdev
+xserver-xorg-video-vesa
+xinit
+x11-xserver-utils
+
+# --- XFCE ---
 xfce4-session
 xfwm4
 xfdesktop4
 xfce4-panel
 xfce4-settings
 xfce4-terminal
+xfce4-appfinder
+xfce4-notifyd
 thunar
 xfconf
+# Screen lock. On a live system whose threat model includes "someone else walks
+# up to the laptop", this is not a nicety.
+xfce4-screensaver
 
+# --- session plumbing ---
 lightdm
 lightdm-gtk-greeter
-
 dbus-x11
 polkitd
-network-manager-gnome
+sudo
 
+# --- network ---
+network-manager
+network-manager-gnome
+wpasupplicant
+
+# --- audio ---
+pipewire
+pipewire-pulse
+wireplumber
+
+# --- locale, input, fonts ---
+locales
+console-setup
+keyboard-configuration
 fonts-dejavu-core
+ca-certificates
+xdg-utils
+desktop-file-utils
+
+# Deliberately absent:
+#   gvfs            — automounting daemons that watch removable media
+#   xfce4-goodies   — a metapackage is the opposite of a curated list
+#   xterm           — a second terminal nobody asked for
+#   printing        — see hooks/normal/0100-strip-services.hook.chroot

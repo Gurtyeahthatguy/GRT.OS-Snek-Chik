@@ -1,0 +1,13 @@
+Files here are the exceptions to a default-deny firewall.
+
+Naming: <order>-<reason>-input.nft or <order>-<reason>-output.nft.
+One file per reason. Never combine two unrelated exceptions in one file — the
+point of this directory is that listing it answers "what may this machine talk
+to, and why" without reading any rules.
+
+Written by the installer:
+  20-dns-output.nft         the resolver the user chose
+  30-vpn-output.nft         the VPN endpoint, plus the kill switch on Chik
+  50-sentry-vt-output.nft   only if VirusTotal lookups were enabled
+
+Removing a file and running `systemctl reload nftables` removes the permission.

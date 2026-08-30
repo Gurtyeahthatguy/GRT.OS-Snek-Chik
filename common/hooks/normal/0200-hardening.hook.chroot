@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Phase 3. Turns the configuration shipped in includes.chroot into enforced state.
+set -e
+
+echo "I: enabling firewall and AppArmor"
+
+systemctl enable nftables.service
+systemctl enable apparmor.service
+
+# The firewall must be up before any interface is, or there is a window between
+# "network is available" and "rules are loaded" where the default-deny is a lie.
+mkdir -p /etc/systemd/system/nftables.service.d
+cat > /etc/systemd/system/nftables.service.d/10-before-network.conf <<'EOF'
+[Unit]
+Before=network-pre.target
+Wants=network-pre.target
+DefaultDependencies=no
+After=systemd-sysctl.service
+EOF
+
+# AppArmor enforcing for everything that has a profile. Complain mode is a
+# development setting; shipping it would mean shipping a security promise that
+# only logs.
+if command -v aa-enforce >/dev/null 2>&1; then
+	aa-enforce /etc/apparmor.d/* 2>/dev/null || true
+fi
+
+# The live user's home is the only writable place that matters. 0700 so a second
+# account, or a service running as another uid, cannot read it.
+mkdir -p /etc/skel
+chmod 0700 /etc/skel
+
+# Record what this system traded away, in plain text, where the user can read it
+# without a browser. Referenced by GRT Snek OS/DESIGN.md.
+mkdir -p /etc/grt-os
+cat > /etc/grt-os/tradeoffs <<'EOF'
+Settings this system relaxes, and what it bought.
+
+If this file is empty apart from this header, nothing was relaxed.
+EOF
+
+echo "I: hardening applied"

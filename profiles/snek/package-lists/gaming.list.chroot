@@ -1,3 +1,9 @@
 # SPDX-License-Identifier: MIT
-# Phase 7. The gaming context is Flatpak, so the ISO carries the runtime, not the games.
+# Phase 7. The ISO carries the sandbox, not the games: Steam and the launchers
+# are Flatpaks the user installs afterwards, into a context whose permissions are
+# already written down in profiles/snek/flatpak-overrides/.
 flatpak
+# The overrides ship preconfigured so nobody has to know they exist. Flatseal is
+# here so that anyone who does can read and change them without a text editor —
+# a sandbox nobody can inspect is a promise, not a control.
+flatseal
