@@ -60,9 +60,12 @@ qemu-system-x86_64 \
 	-qmp unix:"$WORK/qmp",server,nowait \
 	-daemonize -pidfile "$WORK/qemu.pid"
 
-# Generous, because a slow host reporting a boot failure that is really a
-# timeout is the most expensive kind of wrong answer.
-sleep 90
+# 90 seconds was not enough and produced a black screen that looked exactly like
+# a broken graphical session. The desktop was simply still coming up: qemu here
+# runs without KVM, so a live boot to XFCE takes around three minutes. Raised to
+# 240, and configurable, because a timeout misread as a defect costs an
+# afternoon of looking for a bug that is not there.
+sleep "${GRT_BOOT_WAIT:-240}"
 
 # QEMU 8+ can write the screenshot as PNG itself, so this needs no imagemagick,
 # and QMP over a unix socket needs no socat. python3 is already a build-host
