@@ -26,6 +26,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# Artefacts go somewhere that survives the run being interrupted. The first
+# version wrote the serial log into $WORK, so a killed test left nothing at all
+# to look at — the one situation where you most want the log.
+OUT="$ROOT/out/test"
+mkdir -p "$OUT"
+
+# GRT_TEST_PASS=2 skips the Secure Boot pass and its 90 second wait, for when you
+# are iterating on the runtime assertions.
+PASSES="${GRT_TEST_PASS:-all}"
+
 OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
 OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
 for f in "$OVMF_CODE" "$OVMF_VARS"; do
@@ -36,6 +46,9 @@ cp "$OVMF_VARS" "$WORK/vars.fd"
 ENGINE="$(command -v podman || command -v docker)"
 IMAGE=grt-os-build:trixie
 
+if [ "$PASSES" = "2" ]; then
+	echo "== pass 1: skipped (GRT_TEST_PASS=2) =="
+else
 echo "== pass 1: Secure Boot =="
 qemu-system-x86_64 \
 	-machine q35,smm=on -m 2048 -smp 2 \
@@ -85,12 +98,13 @@ PYEOF
 
 kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
 
-if [ -s "$ROOT/out/test/secureboot.png" ]; then
+if [ -s "$OUT/secureboot.png" ]; then
 	echo "   screenshot: out/test/secureboot.png"
 	echo "   A greeter or a desktop means the signed chain held."
 	echo "   A shim error, a grub rescue prompt or a blank screen means it did not."
 else
 	echo "   no screenshot captured"
+fi
 fi
 
 echo
@@ -104,32 +118,39 @@ echo "== pass 2: runtime assertions =="
 	osirrox /boot/grub/grub.cfg /out/grub.cfg || osirrox /isolinux/live.cfg /out/grub.cfg
 	chmod 0644 /out/vmlinuz /out/initrd.img /out/grub.cfg
 '
-CMDLINE=$(grep -m1 -o 'boot=live[^"]*' "$WORK/grub.cfg" | head -1 | sed 's/[[:space:]]*$//')
+# findiso=${iso_path} is a GRUB variable. Booting the kernel directly leaves it
+# unexpanded, and live-boot then looks for an ISO at a path that is the literal
+# string. The medium is attached as a cdrom here, so live-boot finds it by
+# scanning; drop the parameter rather than pass it a value that cannot work.
+CMDLINE=$(grep -m1 -o 'boot=live[^"]*' "$WORK/grub.cfg" | head -1 \
+	| sed -e 's/findiso=[^ ]*//' -e 's/[[:space:]]*$//')
 [ -n "$CMDLINE" ] || { echo "could not read the command line from the ISO" >&2; exit 1; }
 echo "   command line from the ISO: $CMDLINE"
 
-qemu-system-x86_64 \
+SERIAL="$OUT/selftest.log"
+: > "$SERIAL"
+# A boot that hangs must end by itself: without this the whole test waits forever
+# and reports nothing.
+timeout 420 qemu-system-x86_64 \
 	-machine q35 -m 2048 -smp 2 \
 	-kernel "$WORK/vmlinuz" -initrd "$WORK/initrd.img" \
 	-append "$CMDLINE console=ttyS0,115200 systemd.run=/usr/libexec/grt/selftest systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
 	-drive file="$ISO",media=cdrom,readonly=on \
-	-display none -serial file:"$WORK/serial.log" \
-	-no-reboot
+	-display none -serial file:"$SERIAL" \
+	-no-reboot || echo "   (qemu exited non-zero or timed out)"
 
-mkdir -p "$ROOT/out/test"
-cp "$WORK/serial.log" "$ROOT/out/test/selftest.log" 2>/dev/null || true
-sed -n '/GRT OS self test/,$p' "$WORK/serial.log" 2>/dev/null || true
+sed -n '/GRT OS self test/,$p' "$SERIAL" 2>/dev/null || true
 
-if grep -q 'GRT-SELFTEST-RESULT: PASS' "$WORK/serial.log" 2>/dev/null; then
+if grep -q 'GRT-SELFTEST-RESULT: PASS' "$SERIAL" 2>/dev/null; then
 	echo
 	echo "selftest PASSED"
-elif grep -q 'GRT-SELFTEST-RESULT: FAIL' "$WORK/serial.log" 2>/dev/null; then
+elif grep -q 'GRT-SELFTEST-RESULT: FAIL' "$SERIAL" 2>/dev/null; then
 	echo
 	echo "selftest FAILED — see out/test/selftest.log"
 	exit 1
 else
 	echo
 	echo "selftest did not report — the system may not have reached it."
-	echo "Full serial output: out/test/selftest.log"
+	echo "Full serial output: out/test/selftest.log ($(wc -l < "$SERIAL" 2>/dev/null || echo 0) lines)"
 	exit 1
 fi

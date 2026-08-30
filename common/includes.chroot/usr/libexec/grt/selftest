@@ -87,11 +87,20 @@ fi
 
 echo
 echo "mandatory access control"
+# --enforced and --complaining are the AppArmor 3 spelling and do not exist in
+# AppArmor 4, which ships in trixie. They exited non-zero, the `|| echo 0`
+# turned that into a number, and the result was one false FAIL and one false
+# ok. A check whose error path is indistinguishable from a real answer is worse
+# than no check at all.
 if aa-status --enabled 2>/dev/null; then
-	enforcing=$(aa-status --enforced 2>/dev/null || echo 0)
-	complaining=$(aa-status --complaining 2>/dev/null || echo 0)
-	[ "$enforcing" -gt 0 ] && ok "AppArmor enforcing $enforcing profile(s)" || bad "AppArmor" "enabled but enforcing nothing"
-	[ "$complaining" -eq 0 ] && ok "no profiles in complain mode" || bad "AppArmor" "$complaining profile(s) only log, they do not block"
+	enforcing=$(aa-status --count --filter.mode=enforce 2>/dev/null) || enforcing=""
+	complaining=$(aa-status --count --filter.mode=complain 2>/dev/null) || complaining=""
+	if [ -z "$enforcing" ] || [ -z "$complaining" ]; then
+		bad "AppArmor" "aa-status did not answer — do not read this as a pass"
+	else
+		[ "$enforcing" -gt 0 ] && ok "AppArmor enforcing $enforcing profile(s)" || bad "AppArmor" "enabled but enforcing nothing"
+		[ "$complaining" -eq 0 ] && ok "no profiles in complain mode" || bad "AppArmor" "$complaining profile(s) only log, they do not block"
+	fi
 else
 	bad "AppArmor" "not enabled — check apparmor=1 security=apparmor on the cmdline"
 fi
@@ -108,7 +117,16 @@ case "$PROFILE" in
 		done
 		[ -z "$(swapon --show --noheadings 2>/dev/null)" ] && ok "no swap active" || bad "swap" "swap is active on a system that must not have it"
 		dpkg -l bluez 2>/dev/null | grep -q '^ii' && bad "bluetooth" "bluez is installed; Chik must not carry it" || ok "bluetooth stack absent, not merely disabled"
-		modprobe -n uvcvideo 2>/dev/null && bad "camera" "uvcvideo can still be loaded" || ok "camera module refused by modprobe"
+		# `modprobe -n uvcvideo` exits 0 even when the config says
+		# `install uvcvideo /bin/false`, because the dry run succeeds at deciding
+		# to run /bin/false. It measured nothing. Read the effective config, and
+		# separately check the module is not loaded.
+		if modprobe --showconfig 2>/dev/null | grep -q "^install uvcvideo /bin/false"; then
+			ok "camera module refused by modprobe configuration"
+		else
+			bad "camera" "no 'install uvcvideo /bin/false' in the effective modprobe config"
+		fi
+		lsmod 2>/dev/null | grep -q "^uvcvideo " && bad "camera" "uvcvideo is loaded right now" || ok "uvcvideo not loaded"
 		dpkg -l flatpak 2>/dev/null | grep -q '^ii' && bad "flatpak" "installed on Chik" || ok "no flatpak"
 		;;
 	snek)
