@@ -87,22 +87,40 @@ fi
 
 echo
 echo "mandatory access control"
-# --enforced and --complaining are the AppArmor 3 spelling and do not exist in
-# AppArmor 4, which ships in trixie. They exited non-zero, the `|| echo 0`
-# turned that into a number, and the result was one false FAIL and one false
-# ok. A check whose error path is indistinguishable from a real answer is worse
-# than no check at all.
-if aa-status --enabled 2>/dev/null; then
-	enforcing=$(aa-status --count --filter.mode=enforce 2>/dev/null) || enforcing=""
-	complaining=$(aa-status --count --filter.mode=complain 2>/dev/null) || complaining=""
-	if [ -z "$enforcing" ] || [ -z "$complaining" ]; then
-		bad "AppArmor" "aa-status did not answer — do not read this as a pass"
-	else
-		[ "$enforcing" -gt 0 ] && ok "AppArmor enforcing $enforcing profile(s)" || bad "AppArmor" "enabled but enforcing nothing"
-		[ "$complaining" -eq 0 ] && ok "no profiles in complain mode" || bad "AppArmor" "$complaining profile(s) only log, they do not block"
-	fi
+# Read the kernel's own list rather than ask a tool. aa-status has changed its
+# flags between AppArmor 3 and 4 (--enforced and --complaining are gone), and it
+# reports "apparmor not present" with exit code 0, so both its output and its
+# exit status have been unreliable here in different ways. securityfs is the
+# ground truth and needs nothing installed to read it.
+AA=/sys/kernel/security/apparmor/profiles
+if [ ! -r "$AA" ]; then
+	bad "AppArmor" "$AA is not readable — AppArmor is not active in this kernel"
 else
-	bad "AppArmor" "not enabled — check apparmor=1 security=apparmor on the cmdline"
+	# grep -c prints 0 AND exits 1 when there is no match, so `|| echo 0` appended
+	# a second zero and the comparison below died on "0\n0". Two commands whose
+	# outputs both look like success is the same trap as the aa-status exit code.
+	enforcing=$(grep -c "(enforce)" "$AA" 2>/dev/null) || true
+	complaining=$(grep -c "(complain)" "$AA" 2>/dev/null) || true
+	total=$(wc -l < "$AA" 2>/dev/null) || true
+	: "${enforcing:=0}" "${complaining:=0}" "${total:=0}"
+
+	if [ "$enforcing" -gt 0 ]; then
+		ok "AppArmor enforcing $enforcing of $total loaded profile(s)"
+	else
+		bad "AppArmor" "$total profile(s) loaded, none enforcing"
+		# A check that only says "no" costs someone an afternoon. Say why.
+		echo "           apparmor.service: $(systemctl is-active apparmor.service 2>/dev/null || echo unknown) / $(systemctl is-enabled apparmor.service 2>/dev/null || echo unknown)"
+		echo "           profiles on disk: $(find /etc/apparmor.d -maxdepth 1 -type f 2>/dev/null | wc -l)"
+		journalctl -u apparmor.service --no-pager -n 6 2>/dev/null | sed "s/^/           /" || true
+	fi
+
+	# A profile in complain mode logs and permits. Shipping one is shipping a
+	# security promise that only writes to a log file.
+	if [ "$complaining" -eq 0 ]; then
+		ok "no profiles in complain mode"
+	else
+		bad "AppArmor" "$complaining profile(s) only log, they do not block"
+	fi
 fi
 
 echo

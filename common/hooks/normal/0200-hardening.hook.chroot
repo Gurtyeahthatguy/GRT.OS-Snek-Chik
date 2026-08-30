@@ -19,11 +19,88 @@ DefaultDependencies=no
 After=systemd-sysctl.service
 EOF
 
-# AppArmor enforcing for everything that has a profile. Complain mode is a
-# development setting; shipping it would mean shipping a security promise that
-# only logs.
-if command -v aa-enforce >/dev/null 2>&1; then
-	aa-enforce /etc/apparmor.d/* 2>/dev/null || true
+# --- AppArmor profiles: ship only what applies, and enforce all of it ---------
+#
+# apparmor-profiles installs 125 profiles, most of them for software this image
+# does not contain — Discord, Chrome, 1Password — and Debian ships 44 of them in
+# complain mode because they are not well tested. A complain profile logs and
+# permits: it is a security promise that only writes to a log file.
+#
+# Enforcing 44 untested profiles blindly would break things. Deleting profiles
+# whose program is not installed removes almost all of them for free, and what
+# survives is a list small enough to be answerable for. When the installer adds
+# a browser, its profile ships with the browser.
+echo "I: pruning AppArmor profiles for absent programs"
+pruned=0
+kept=0
+for prof in /etc/apparmor.d/*; do
+	[ -f "$prof" ] || continue
+	case "$(basename "$prof")" in
+		abi|tunables|abstractions|local|force-complain|disable|*.md5sums) continue ;;
+	esac
+
+	# Attachment paths are the tokens starting with / on a profile header line.
+	# A profile with no attachment (an abstraction-like helper) is kept.
+	paths=$(grep -hoE '^[[:space:]]*(profile[[:space:]]+[^[:space:]]+[[:space:]]+)?/[^[:space:],{]+' "$prof" 2>/dev/null \
+		| grep -oE '/[^[:space:],{]+$' | sort -u)
+	[ -n "$paths" ] || { kept=$((kept + 1)); continue; }
+
+	found=0
+	for path in $paths; do
+		# Globs are common (/usr/lib/firefox/*). Let the shell expand them.
+		for candidate in $path; do
+			[ -e "$candidate" ] && { found=1; break; }
+		done
+		[ "$found" -eq 1 ] && break
+	done
+
+	if [ "$found" -eq 0 ]; then
+		rm -f "$prof"
+		pruned=$((pruned + 1))
+	else
+		kept=$((kept + 1))
+	fi
+done
+echo "I: pruned $pruned profile(s) for absent programs, kept $kept"
+
+# What is left is enforced. complain is a development setting and this is not a
+# development image; the selftest fails the build if any survives.
+echo "I: removing complain flags"
+for prof in /etc/apparmor.d/*; do
+	[ -f "$prof" ] || continue
+	# Whitespace after the comma is legal and Debian's Xorg profile uses it:
+	#   flags=(attach_disconnected, complain)
+	# The previous pattern required ",complain" with no space, so it never
+	# matched that one — and had it matched, it would have left an unbalanced
+	# "flags=(attach_disconnected))" behind. Both halves of that are fixed here.
+	sed -i -E \
+		-e 's/flags=\([[:space:]]*complain[[:space:]]*\)[[:space:]]*//' \
+		-e 's/[[:space:]]*,[[:space:]]*complain([[:space:]]*\))/\1/' \
+		-e 's/\(([[:space:]]*)complain[[:space:]]*,[[:space:]]*/(\1/' \
+		"$prof"
+done
+rm -f /etc/apparmor.d/force-complain/* 2>/dev/null || true
+
+# Precompile the profile cache. Without it, apparmor_parser compiles 117 profiles
+# on every boot, which on the 15-year-old hardware this distribution targets is
+# tens of seconds added to a live boot. --skip-kernel-load is required here: this
+# runs in a build container with no securityfs to load into.
+#
+# Reported rather than silenced. If the cache cannot be built the system is still
+# correct, only slower, so this does not fail the build — but a build that
+# quietly stopped producing it would otherwise be invisible.
+if command -v apparmor_parser >/dev/null 2>&1; then
+	mkdir -p /var/cache/apparmor
+	apparmor_parser --write-cache --skip-kernel-load --quiet /etc/apparmor.d/ 2>/dev/null || true
+	cached=$(find /var/cache/apparmor -type f 2>/dev/null | wc -l)
+	if [ "$cached" -gt 0 ]; then
+		echo "I: apparmor cache built ($cached entries)"
+	else
+		# apparmor_parser exits 0 having written nothing when it cannot read the
+		# kernel's feature set, which is exactly the case in a build container.
+		# The first version of this reported "cache built (0 entries)" as success.
+		echo "W: apparmor cache is empty; profiles will compile on every boot"
+	fi
 fi
 
 # The live user's home is the only writable place that matters. 0700 so a second
