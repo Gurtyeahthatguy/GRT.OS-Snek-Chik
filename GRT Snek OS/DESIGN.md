@@ -36,8 +36,18 @@ applications with permissions tightened via `flatpak override`:
 | D-Bus system interfaces | restricted | Reduce attack surface |
 
 These overrides ship as preconfigured files in `profiles/snek/flatpak-overrides/`, so the user
-does not have to know they exist. Flatseal is preinstalled so anyone can inspect or change them
-through a GUI — consistent with the ease-of-use goal.
+does not have to know they exist. Anyone who does want to see or change them can, through
+Flatseal — **offered by the installer as a Flatpak, not preinstalled as a Debian package.**
+
+The reason is the project's own argument turned on itself. As a `.deb`, Flatseal drags in
+WebKitGTK — an entire browser engine — plus GStreamer and its codecs and GJS, because it is a
+GNOME app. That does not survive the rule that every package in the list must be justified, and
+it would be paid for by every user of the ISO including those who never game. As a Flatpak it
+brings its own runtime inside the sandbox and adds nothing to the base system.
+
+It also broke the first Snek build outright: the dependency chain ends at
+`dictionaries-common`, whose trigger calls `aspell`, which `--apt-recommends false` leaves
+uninstalled. The build failed at `dpkg --configure` with no ISO produced.
 
 ### Separation from the normal context
 

@@ -3,7 +3,23 @@
 # are Flatpaks the user installs afterwards, into a context whose permissions are
 # already written down in profiles/snek/flatpak-overrides/.
 flatpak
-# The overrides ship preconfigured so nobody has to know they exist. Flatseal is
-# here so that anyone who does can read and change them without a text editor —
-# a sandbox nobody can inspect is a promise, not a control.
-flatseal
+
+# Flatseal is NOT here, and that is deliberate.
+#
+# As a .deb it pulls 281 packages into an empty container. This image already has
+# many of them, so the marginal cost is smaller than that number — but it still
+# adds WebKitGTK, an entire browser engine, plus GStreamer with its codecs and
+# GJS, because Flatseal is a GNOME application. For a GUI that edits sandbox
+# permissions, that does not survive the rule that every package in this list
+# must be justified, and every user of the ISO would pay it — including the ones
+# who never game.
+#
+# It also broke the first Snek build outright. The chain ends at
+# dictionaries-common, whose trigger calls aspell, which --apt-recommends false
+# leaves uninstalled; dpkg --configure failed and no ISO was produced.
+#
+# Flatseal is a Flatpak upstream (com.github.tchx84.Flatseal) and the installer
+# offers it as one, so it runs in the sandbox with its own runtime and adds
+# nothing to the base system. The promise in GRT Snek OS/DESIGN.md is kept.
+#
+# This is the argument the project makes about Steam, applied to itself.

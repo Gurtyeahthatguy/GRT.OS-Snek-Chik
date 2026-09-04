@@ -73,6 +73,19 @@ antivirus:
           mode: "0600"
           record_in_answer_file: false
 
+# Snek only. Installed as a Flatpak, not a Debian package: as a .deb it drags in
+# WebKitGTK, GStreamer and GJS, which is not a price to charge every user of the
+# ISO for a permissions GUI. See profiles/snek/package-lists/gaming.list.chroot.
+gaming:
+  - id: flatseal
+    name: Flatseal
+    note: >-
+      Inspect and change the permissions of sandboxed applications, including the
+      preconfigured Steam overrides. Recommended if you install Steam.
+    state: available
+    profile: snek
+    flatpak: com.github.tchx84.Flatseal
+
 assistant:
   - id: grt-assistant
     name: GRT Assistant

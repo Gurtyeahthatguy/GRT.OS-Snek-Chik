@@ -103,8 +103,31 @@ kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
 
 if [ -s "$OUT/secureboot.png" ]; then
 	echo "   screenshot: out/test/secureboot.png"
-	echo "   A greeter or a desktop means the signed chain held."
-	echo "   A shim error, a grub rescue prompt or a blank screen means it did not."
+	# Asserted, not left for a human to squint at. The last time this produced a
+	# black frame it was read as a broken graphical session; it was a screenshot
+	# taken too early. A number decides it now, and the number is printed either
+	# way so a wrong threshold is visible rather than silent.
+	python3 - "$OUT/secureboot.png" <<'PYEOF' || SB_FAILED=1
+import sys
+from PIL import Image
+
+im = Image.open(sys.argv[1]).convert("L")
+px = list(im.getdata())
+lit = sum(1 for v in px if v > 24)
+frac = lit / len(px)
+print("   lit pixels: %.1f%% of %dx%d" % (frac * 100, *im.size))
+# A GRUB menu is a few percent; a desktop is far more. Under 0.5% is a frame
+# with nothing drawn on it at all.
+if frac < 0.005:
+    print("   FAIL: the screen is blank — either the boot failed, or the wait")
+    print("         (GRT_BOOT_WAIT=%s) ended before the desktop appeared." % __import__("os").environ.get("GRT_BOOT_WAIT", "240"))
+    sys.exit(1)
+print("   ok: something is on screen")
+PYEOF
+	if [ "${SB_FAILED:-0}" = "1" ]; then
+		echo "   Look at out/test/secureboot.png: a shim error or a grub rescue"
+		echo "   prompt is a real failure; a plain black frame is usually the wait."
+	fi
 else
 	echo "   no screenshot captured"
 fi

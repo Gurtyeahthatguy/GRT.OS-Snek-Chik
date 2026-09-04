@@ -2,7 +2,14 @@
 
 Two Debian-based live distributions built from **one source tree** and **two build profiles**.
 
-Status: planning. No code written yet.
+Status: **GRT Chik OS builds and boots.** The image passes its own self test 38/38
+on a running system — default-deny firewall in both directions, no listening
+services, kernel hardening applied, AppArmor enforcing 39 of 45 profiles with
+none in complain, amnesiac boot — with the Secure Boot chain intact from Debian's
+signed shim through to a running XFCE desktop.
+
+Not yet built: the installer (`installer/` holds its manifest and no code), the
+GRT `.deb` packages, branding, and reproducible CI. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 | | **GRT Snek OS** | **GRT Chik OS** |
 |---|---|---|
