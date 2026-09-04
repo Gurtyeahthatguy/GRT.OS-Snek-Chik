@@ -2,11 +2,14 @@
 
 Two Debian-based live distributions built from **one source tree** and **two build profiles**.
 
-Status: **GRT Chik OS builds and boots.** The image passes its own self test 38/38
-on a running system — default-deny firewall in both directions, no listening
+Status: **both systems build and boot.** Chik passes its own self test 38/38 and
+Snek 33/33 on a running system — default-deny firewall in both directions, no listening
 services, kernel hardening applied, AppArmor enforcing 39 of 45 profiles with
 none in complain, amnesiac boot — with the Secure Boot chain intact from Debian's
-signed shim through to a running XFCE desktop.
+signed shim through to a running XFCE desktop. The profile delta is verified on
+booted images, not asserted: Snek runs with `unprivileged_userns_clone=1`,
+`ptrace_scope=1` and `mitigations=auto`; Chik with `0`, `2` and `mitigations=on`
+plus lockdown, module signature enforcement and the IOMMU parameters.
 
 Not yet built: the installer (`installer/` holds its manifest and no code), the
 GRT `.deb` packages, branding, and reproducible CI. See [docs/ROADMAP.md](docs/ROADMAP.md).

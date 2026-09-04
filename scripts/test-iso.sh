@@ -112,10 +112,13 @@ import sys
 from PIL import Image
 
 im = Image.open(sys.argv[1]).convert("L")
-px = list(im.getdata())
-lit = sum(1 for v in px if v > 24)
-frac = lit / len(px)
-print("   lit pixels: %.1f%% of %dx%d" % (frac * 100, *im.size))
+# im.histogram() rather than getdata(): no per-pixel Python list, and getdata()
+# is deprecated for removal in Pillow 14.
+hist = im.histogram()
+total = sum(hist)
+lit = sum(hist[25:])
+frac = lit / total
+print("   lit pixels: %.1f%% of %dx%d" % (frac * 100, im.size[0], im.size[1]))
 # A GRUB menu is a few percent; a desktop is far more. Under 0.5% is a frame
 # with nothing drawn on it at all.
 if frac < 0.005:
