@@ -68,15 +68,44 @@ done
 mkdir -p "$BUILD/config/includes.chroot/etc/grt-os"
 printf '%s\n' "$PROFILE" > "$BUILD/config/includes.chroot/etc/grt-os/profile"
 
+# ---- stage the GRT suite packages ------------------------------------------
+# They are staged as files, not as packages.chroot: anything in packages.chroot
+# is installed into the image, and this system starts with no GRT programs. The
+# chroot hook turns these into a local apt repository the installer uses later.
+VENDOR="$ROOT/vendor/grt"
+if [ -d "$VENDOR" ] && [ -n "$(find "$VENDOR" -maxdepth 1 -name '*.deb' -print -quit)" ]; then
+	mkdir -p "$BUILD/config/includes.chroot/usr/share/grt/pool"
+	cp "$VENDOR"/*.deb "$BUILD/config/includes.chroot/usr/share/grt/pool/"
+	echo "staged $(find "$VENDOR" -maxdepth 1 -name '*.deb' | wc -l) GRT package(s) from vendor/grt"
+elif [ "${GRT_SKIP_SUITE:-0}" = "1" ]; then
+	# The pool hook fails loudly on a missing pool rather than skipping, which is
+	# the right behaviour when the suite is expected. When it is deliberately not,
+	# the hook has no work to do and is removed instead of taught to be quiet.
+	rm -f "$BUILD/config/hooks/normal/0500-grt-pool.hook.chroot"
+	echo "GRT_SKIP_SUITE=1: building without the suite pool"
+else
+	cat >&2 <<'EOF'
+No GRT packages in vendor/grt.
+
+    ./scripts/fetch-grt-packages.sh
+
+downloads them from the release and verifies them against its SHA256SUMS.
+Set GRT_SKIP_SUITE=1 to build an image without the suite.
+EOF
+	exit 1
+fi
+
 mkdir -p "$BUILD/config/packages.chroot"
-"$ROOT/scripts/check-manifest.sh" \
-	"$ROOT/installer/manifests/software.yaml" \
-	"$BUILD/config/packages.chroot" || {
-		echo
-		echo "Phase 1 note: the GRT .deb packages are not built yet, so this is expected"
-		echo "until the Tauri bundler output is wired in. Set GRT_SKIP_MANIFEST=1 to go on."
-		[ "${GRT_SKIP_MANIFEST:-0}" = "1" ] || exit 1
-	}
+
+# The installer must never offer something the medium does not carry. Checked
+# against the staged pool, which is what actually ends up on the ISO.
+POOL_DIR="$BUILD/config/includes.chroot/usr/share/grt/pool"
+mkdir -p "$POOL_DIR"
+"$ROOT/scripts/check-manifest.sh" "$ROOT/installer/manifests/software.yaml" "$POOL_DIR" || {
+	echo
+	echo "Set GRT_SKIP_MANIFEST=1 to build anyway."
+	[ "${GRT_SKIP_MANIFEST:-0}" = "1" ] || exit 1
+}
 
 # shellcheck source=/dev/null
 . "$ROOT/profiles/$PROFILE/profile.env"

@@ -4,3 +4,4 @@
 *.iso.sha256
 *.log
 node_modules/
+/vendor/

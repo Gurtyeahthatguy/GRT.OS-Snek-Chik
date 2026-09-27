@@ -20,10 +20,15 @@ never a bundle — see [INSTALLER.md](INSTALLER.md). Modules that are not ready 
 and cannot be selected; the state lives in `installer/manifests/software.yaml`, and a build hook
 fails the build if the manifest claims a package the ISO does not carry.
 
-Packaging: the suite is Tauri, and the Tauri bundler already emits `.deb`. Those land in
-`config/packages.chroot/`, which live-build installs at build time with **no repository and no
-signing infrastructure** — the same reason the original design reached for AppImage, achieved
-without a second packaging format and with AppArmor profiles that can point at real paths.
+Packaging: the suite is Tauri and its bundler already emits `.deb`, published on the
+GRT.Office release. `scripts/fetch-grt-packages.sh` downloads them and **refuses to continue if
+a checksum does not match the release's SHA256SUMS** — these go inside an image that claims to
+be verifiable, so taking them on trust would break that claim at the first step.
+
+They are **not** put in `config/packages.chroot/`, which would install them. They are staged as
+files and turned into a flat apt repository on the medium at `/usr/share/grt/pool`, together
+with every Debian package they depend on. The system therefore ships with no GRT program
+installed and can still install any of them later, offline, behind a default-deny firewall.
 
 GRT Assistant stays out of both base ISOs: a quantized 8B model is roughly 5 GB and would
 dominate the image. The installer offers to fetch it; on Chik the fetch happens once and the

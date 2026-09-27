@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MIT
+// The image is built without recommends; apt on the running system behaves the
+// same way, so installing a GRT module later pulls what it needs and nothing
+// else. Without this, `apt install grt-read` would want 153 packages instead of
+// 19 — and on a live system with a default-deny firewall, most of them are not
+// reachable and the install simply fails.
+APT::Install-Recommends "false";
+APT::Install-Suggests "false";

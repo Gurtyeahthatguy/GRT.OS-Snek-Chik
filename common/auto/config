@@ -45,6 +45,7 @@ lb config noauto \
 	--firmware-chroot true \
 	--memtest none \
 	--apt-indices false \
+	--apt-recommends false \
 	--updates true \
 	--security true \
 	--backports false \
@@ -54,6 +55,8 @@ lb config noauto \
 	--bootappend-live "boot=live components quiet splash ${GRT_BOOTAPPEND}" \
 	"${@}"
 
-# TODO(phase 2): --apt-recommends false, once the package list is curated by hand.
-# Turning it off before the list is complete produces an ISO that boots to a black
-# screen, which is a slower way to learn the same lesson.
+# Recommends are off. The package lists already claimed this in their comments
+# while the build still had them on — the list read as curated and was not. If a
+# package is needed it is named in a list, and the selftest plus the boot
+# screenshot are what catch anything that turns out to have been pulled in
+# sideways.

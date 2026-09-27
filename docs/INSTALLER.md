@@ -4,9 +4,19 @@ The installer is what distinguishes these distributions. Most privacy distros im
 this one explains them and lets the user decide. Every option carries a one-line note on what
 it implies. **The installer teaches while it installs.**
 
-Decision taken: **a custom installer, not a Calamares fork.** Calamares' module model fights
+Decision taken: **a custom installer, not a Calamares fork, and no webview.** Calamares' module model fights
 the teaching flow — its pages assume a configuration wizard, not an explanation. One binary
 serves both systems; the profile manifest decides which pages exist.
+
+**Why not Tauri**, when the rest of the GRT line is: a Tauri installer would put
+WebKitGTK — a browser engine with a JIT — into the base image of both systems, permanently,
+for everyone, including a Chik user who installs nothing. The whole point of this design is
+that the system starts with no GRT programs and the engine arrives only if someone asks for
+one. An installer built on a webview would make that impossible on the first boot. GTK4, from
+Python or Rust, draws the same pages and adds nothing that is not already there for XFCE.
+
+The cost is real and worth naming: it is a second stack beside the suite's Tauri, and the group
+knows Tauri better. That is the price of Chik being able to exist without a browser engine.
 
 One caveat worth stating rather than discovering later: writing a custom *frontend* is a few
 weeks of work, writing a custom *partitioner* is where installers eat data. The frontend is
@@ -89,9 +99,17 @@ largest reduction in its guarantees.
 
 ### Office — the GRT suite
 
+**The system boots with no GRT programs installed.** This page asks which ones the user wants,
+and **the installer can be reopened at any time** to add more later — installing is not a
+one-shot decision made before anyone has used the machine.
+
 **Every module is installed individually.** One checkbox per module, never a single "install
-the GRT suite" bundle. A user who wants only GRT Read gets only GRT Read, and the ISO does not
-force seven applications onto someone who asked for one.
+the GRT suite" bundle. A user who wants only GRT Read gets only GRT Read.
+
+Everything installs **offline**. The packages and every dependency they need live in a flat apt
+repository on the medium at `/usr/share/grt/pool`, built at image time by
+`common/hooks/normal/0500-grt-pool.hook.chroot`. A live system behind a default-deny firewall
+can still install GRT Read, because nothing has to be fetched.
 
 | Module | Purpose | State |
 |---|---|---|
@@ -99,10 +117,17 @@ force seven applications onto someone who asked for one.
 | GRT Graphs | Diagrams, graphs, nodes | available |
 | GRT Slides | Presentations | available |
 | GRT Paper | Word processing | available |
-| GRT Notes / Dates | Notes, calendar | **not ready** |
-| GRT Grid | Spreadsheets | **not ready** |
-| GRT Tables | Databases | **not ready** |
-| GRT Assistant | Local offline AI | available, optional download (~5 GB) |
+| GRT Notes | Notes and notebooks | available |
+| GRT Dates | Calendar and tasks | available |
+| GRT Grid | Spreadsheets | available |
+| GRT Tables | Databases | available |
+| GRT Assistant | Local offline AI | **not ready** — no release yet |
+
+**What choosing any of them costs, stated on the page.** The first module pulls WebKitGTK and
+18 other packages from the pool, about 167 MB installed for all eight. That is a browser engine
+with a JIT arriving on a system that forbids runtime code generation everywhere else. It is the
+suite's architecture, not a packaging accident, and the user is told before they tick the box.
+Someone who installs nothing never has it.
 
 **Modules that are not ready are shown in red and cannot be selected.** They appear in the
 list rather than being hidden, so the user sees what the suite will become and does not go
@@ -132,7 +157,7 @@ carry.
 
 | Option | Note shown to user |
 |---|---|
-| GRT Sentry | On-demand scanner. Nothing runs unless asked: no resident scanner, no polling. Recommended |
+| GRT Sentry | On-demand scanner. Nothing runs unless asked: no resident scanner, no polling. **Not yet available: no release has published a .deb** |
 | None | The firewall and AppArmor are the primary defences on both systems |
 
 Sentry is offered on Snek and Chik alike, and it fits both: it is on-demand by design, its

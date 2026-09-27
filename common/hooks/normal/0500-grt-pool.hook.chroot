@@ -1,0 +1,63 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Phase 9. Builds the local package pool the installer installs the GRT suite from.
+#
+# The system starts with no GRT programs installed. The installer asks at first
+# boot which ones the user wants, and can be reopened later — so installing a
+# module has to work at any time, offline, on a machine whose firewall denies
+# outbound by default. That means every dependency has to already be on the
+# medium.
+#
+# So: the eight .deb are staged here by build.sh, apt is asked to download what
+# they need without installing any of it, and the result is turned into a flat
+# apt repository the running system can install from with no network at all.
+#
+# WebKitGTK is in that set, and it is the reason this is a pool rather than a
+# preinstalled suite. It is a browser engine with a JIT — the one component that
+# generates and runs machine code from parsed input on a system configured
+# everywhere else to prevent exactly that. Whoever installs a GRT module accepts
+# it; whoever does not, never has it on their machine.
+set -e
+
+POOL=/usr/share/grt/pool
+
+if [ ! -d "$POOL" ]; then
+	echo "E: $POOL is missing. build.sh stages it from vendor/grt;" >&2
+	echo "   run ./scripts/fetch-grt-packages.sh first." >&2
+	exit 1
+fi
+
+staged=$(find "$POOL" -maxdepth 1 -name '*.deb' | wc -l)
+[ "$staged" -gt 0 ] || { echo "E: no .deb staged in $POOL" >&2; exit 1; }
+echo "I: building GRT pool from $staged staged package(s)"
+
+apt-get update -qq
+
+# Download dependencies, install nothing. The image stays free of WebKitGTK.
+# shellcheck disable=SC2046
+apt-get install --download-only --yes --no-install-recommends $(find "$POOL" -maxdepth 1 -name '*.deb' | sort) >/dev/null
+find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec mv -t "$POOL" {} +
+
+# dpkg-scanpackages comes from dpkg-dev, which is a build tool and has no place
+# in a shipped image. Installed, used, and purged in the same breath.
+apt-get install --yes --no-install-recommends dpkg-dev >/dev/null
+( cd "$POOL" && dpkg-scanpackages . /dev/null > Packages 2>/dev/null && gzip -9kf Packages )
+apt-get purge --yes dpkg-dev >/dev/null
+apt-get autoremove --yes --purge >/dev/null
+
+# trusted=yes because the pool is not signed. Its integrity comes from two places
+# instead: the GRT packages were checked against the release SHA256SUMS before
+# they entered the build (scripts/fetch-grt-packages.sh refuses otherwise), and
+# the Debian packages were fetched over a verified apt transport during the
+# build. Signing the pool would mean running a key and a signing step — the same
+# infrastructure the project decided not to take on when it chose not to publish
+# its own repository.
+cat > /etc/apt/sources.list.d/grt-local.list <<EOF
+deb [trusted=yes] file:$POOL ./
+EOF
+
+apt-get update -qq
+apt-get clean
+
+echo "I: GRT pool: $(find "$POOL" -maxdepth 1 -name '*.deb' | wc -l) packages, $(du -sh "$POOL" | cut -f1)"
+echo "I: nothing from it is installed; the installer does that on request"
