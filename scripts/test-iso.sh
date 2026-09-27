@@ -119,13 +119,25 @@ total = sum(hist)
 lit = sum(hist[25:])
 frac = lit / total
 print("   lit pixels: %.1f%% of %dx%d" % (frac * 100, im.size[0], im.size[1]))
-# A GRUB menu is a few percent; a desktop is far more. Under 0.5% is a frame
-# with nothing drawn on it at all.
+# Calibrated against what these images actually produce: a blank frame is
+# under 1%, the GRUB menu about 3%, a LightDM greeter on black about 7%, and
+# the desktop with the Gadsden wallpaper essentially the whole screen.
+#
+# The previous threshold was 0.5% and it passed a login prompt as "something
+# is on screen" — the image was unusable, nobody had been told a password, and
+# the test said ok. A check that cannot tell a greeter from a desktop is not
+# checking the thing that matters.
+import os
 if frac < 0.005:
-    print("   FAIL: the screen is blank — either the boot failed, or the wait")
-    print("         (GRT_BOOT_WAIT=%s) ended before the desktop appeared." % __import__("os").environ.get("GRT_BOOT_WAIT", "240"))
+    print("   FAIL: the screen is blank. Either the boot failed, or the wait")
+    print("         (GRT_BOOT_WAIT=%s) ended too early." % os.environ.get("GRT_BOOT_WAIT", "240"))
     sys.exit(1)
-print("   ok: something is on screen")
+if frac < 0.30:
+    print("   FAIL: something is drawn but it is not the desktop — most likely a")
+    print("         boot menu or a login prompt. A live image that asks for a")
+    print("         password nobody has is not usable. Look at the screenshot.")
+    sys.exit(1)
+print("   ok: the desktop is up")
 PYEOF
 	if [ "${SB_FAILED:-0}" = "1" ]; then
 		echo "   Look at out/test/secureboot.png: a shim error or a grub rescue"

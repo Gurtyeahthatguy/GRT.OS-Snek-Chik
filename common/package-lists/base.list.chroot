@@ -17,3 +17,19 @@ firmware-linux-free
 # Needed by /usr/libexec/grt/selftest, and by anyone checking the claims by hand.
 iproute2
 kmod
+
+# live-config Recommends these, and recommends are off, so they have to be named.
+#
+# user-setup is what creates the live account. Without it the image boots to a
+# greeter asking for the password of a user that does not exist — and every other
+# check passes, because nothing else in the system cares whether anyone can log
+# in. This is the cost of --apt-recommends false stated plainly: the list is now
+# the whole truth about what is installed, and anything left out is simply gone.
+user-setup
+# live-tools provides live-medium-eject and the other live-* helpers the shutdown
+# path calls.
+live-tools
+#
+# Deliberately not taken from that list: live-config-doc (documentation in an
+# image that ships no other manual). iproute2, keyboard-configuration, locales
+# and sudo are already named above or in the desktop list.

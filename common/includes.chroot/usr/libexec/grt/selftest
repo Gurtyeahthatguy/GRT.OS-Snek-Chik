@@ -79,6 +79,29 @@ else
 	ok "amnesiac boot: no persistence volume is looked for"
 fi
 
+# A live image whose greeter asks for a password nobody was told is unusable, and
+# it looks identical to a working one from the outside until someone boots it.
+# Checked here because the screenshot check can only say "that is not a desktop".
+# live-config creates the account during boot and touches this when it is done.
+# Without the gate the check runs before that and reports a missing user on a
+# system where the account is about to appear — which is exactly what it did,
+# while the graphical session came up perfectly two seconds later.
+if [ ! -e /var/lib/live/config/user-setup ]; then
+	none "autologin (live-config has not created the account yet)"
+	au=""
+else
+au=$(awk -F= '/^[[:space:]]*autologin-user[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); print $2}' \
+	/etc/lightdm/lightdm.conf.d/*.conf /etc/lightdm/lightdm.conf 2>/dev/null | grep -v '^$' | head -1)
+if [ -z "$au" ]; then
+	bad "autologin" "no autologin-user is configured for lightdm"
+elif id "$au" >/dev/null 2>&1; then
+	ok "autologin user '$au' exists"
+else
+	bad "autologin" "configured for '$au', which does not exist on this system"
+	echo "           accounts with uid >= 1000: $(awk -F: '$3>=1000 && $3<65534 {printf "%s(%s) ", $1, $3}' /etc/passwd)"
+fi
+fi
+
 if mount | grep -q "on / type overlay\|on /run/live"; then
 	ok "running from a live image, not an installed disk"
 else
