@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "grt-installer-chik"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+grt-installer-core.workspace = true

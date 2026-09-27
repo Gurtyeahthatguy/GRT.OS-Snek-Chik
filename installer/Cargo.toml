@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+[workspace]
+resolver = "2"
+members = ["core", "snek", "chik"]
+
+# Two installers, one per operating system: grt-installer-snek ships only in the
+# Snek ISO and grt-installer-chik only in Chik's. They do not share pages, do not
+# share a manifest, and neither knows the other exists.
+#
+# What they do share is `core`, and deliberately: it holds the code that writes
+# to partitions. Two copies of that would be two places for a bug that destroys
+# somebody's disk, each tested half as much.
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.dependencies]
+grt-installer-core = { path = "core" }
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"

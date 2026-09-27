@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "grt-installer-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true

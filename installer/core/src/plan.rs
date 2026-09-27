@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+//! Turning a set of choices into the commands that carry them out.
+//!
+//! Nothing here runs anything. A plan is produced, shown to the person, and only
+//! then executed — the summary screen in docs/INSTALLER.md restates every choice
+//! and its consequence before anything is written.
+
+use crate::manifest::{Entry, State};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Install from the pool on the medium. Offline: the packages and every
+    /// dependency they need are already there.
+    AptInstall { package_name: String },
+    /// Install a Flatpak. This one does need the network, and the page says so.
+    FlatpakInstall { app_id: String },
+}
+
+impl Action {
+    /// What will be run, for the summary screen. Shown rather than described,
+    /// so nobody has to trust a paraphrase of the command.
+    pub fn command(&self) -> String {
+        match self {
+            Action::AptInstall { package_name } => {
+                format!("apt-get install --no-install-recommends -y {package_name}")
+            }
+            Action::FlatpakInstall { app_id } => {
+                format!("flatpak install --noninteractive flathub {app_id}")
+            }
+        }
+    }
+
+    pub fn needs_network(&self) -> bool {
+        matches!(self, Action::FlatpakInstall { .. })
+    }
+}
+
+#[derive(Debug)]
+pub enum PlanError {
+    /// Refusing to act on an entry the manifest marks as not ready. The UI
+    /// disables those, so reaching this means something else built the
+    /// selection — and a disabled control is not a security boundary.
+    NotReady { id: String },
+    /// Available with nothing to install: a manifest bug that
+    /// scripts/check-manifest.sh should have caught at build time.
+    NothingToInstall { id: String },
+}
+
+impl std::fmt::Display for PlanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PlanError::NotReady { id } => {
+                write!(f, "{id} is not ready and cannot be installed")
+            }
+            PlanError::NothingToInstall { id } => {
+                write!(f, "{id} is available but names no package or flatpak")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PlanError {}
+
+/// The `.deb` in the pool is named after the release, not the Debian
+/// convention, so the file is `grt-read-0.1.0-linux-x86_64.deb` while the
+/// package inside it is `grt-read`. apt is given the package name; the glob in
+/// the manifest exists so the build can check the file is really on the medium.
+pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
+    entries
+        .iter()
+        .map(|e| {
+            if e.state != State::Available {
+                return Err(PlanError::NotReady { id: e.id.clone() });
+            }
+            if let Some(app_id) = &e.flatpak {
+                return Ok(Action::FlatpakInstall {
+                    app_id: app_id.clone(),
+                });
+            }
+            if e.package.is_some() {
+                return Ok(Action::AptInstall {
+                    package_name: e.id.clone(),
+                });
+            }
+            Err(PlanError::NothingToInstall { id: e.id.clone() })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::manifest::Manifest;
+
+    fn manifest() -> Manifest {
+        Manifest::from_str(
+            r#"
+office:
+  - id: grt-read
+    name: GRT Read
+    state: available
+    package: grt-read-*-linux-x86_64.deb
+  - id: grt-grid
+    name: GRT Grid
+    state: not_ready
+gaming:
+  - id: flatseal
+    name: Flatseal
+    state: available
+    profile: snek
+    flatpak: com.github.tchx84.Flatseal
+"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_package_becomes_an_offline_apt_install() {
+        let m = manifest();
+        let actions = plan(&[&m.office[0]]).unwrap();
+        assert_eq!(
+            actions[0],
+            Action::AptInstall {
+                package_name: "grt-read".into()
+            }
+        );
+        assert!(!actions[0].needs_network(), "the pool is on the medium");
+    }
+
+    #[test]
+    fn a_flatpak_is_flagged_as_needing_the_network() {
+        let m = manifest();
+        let actions = plan(&[&m.gaming[0]]).unwrap();
+        assert!(actions[0].needs_network());
+    }
+
+    #[test]
+    fn not_ready_is_refused_even_if_something_asks() {
+        let m = manifest();
+        let err = plan(&[&m.office[1]]).unwrap_err();
+        assert!(matches!(err, PlanError::NotReady { .. }));
+    }
+
+    #[test]
+    fn the_command_is_shown_verbatim() {
+        let m = manifest();
+        let actions = plan(&[&m.office[0]]).unwrap();
+        assert_eq!(
+            actions[0].command(),
+            "apt-get install --no-install-recommends -y grt-read"
+        );
+    }
+}
