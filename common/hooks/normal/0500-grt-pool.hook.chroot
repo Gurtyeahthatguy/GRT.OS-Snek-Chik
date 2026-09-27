@@ -34,9 +34,19 @@ echo "I: building GRT pool from $staged staged package(s)"
 apt-get update -qq
 
 # Download dependencies, install nothing. The image stays free of WebKitGTK.
+#
+# Dir::Cache::archives sends the downloads straight into the pool. The first
+# version of this moved everything out of /var/cache/apt/archives instead, which
+# at hook time still holds every package live-build just installed — the kernel,
+# all the firmware, intel-microcode, a C++ compiler. The pool came out at 598
+# packages and 675 MB and looked entirely plausible until someone listed it by
+# size. Writing to a dedicated directory cannot pick up anything it did not fetch.
+mkdir -p "$POOL/partial"
 # shellcheck disable=SC2046
-apt-get install --download-only --yes --no-install-recommends $(find "$POOL" -maxdepth 1 -name '*.deb' | sort) >/dev/null
-find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec mv -t "$POOL" {} +
+apt-get install --download-only --yes --no-install-recommends \
+	-o Dir::Cache::archives="$POOL" \
+	$(find "$POOL" -maxdepth 1 -name '*.deb' | sort) >/dev/null
+rm -rf "$POOL/partial" "$POOL/lock"
 
 # dpkg-scanpackages comes from dpkg-dev, which is a build tool and has no place
 # in a shipped image. Installed, used, and purged in the same breath.
@@ -59,5 +69,15 @@ EOF
 apt-get update -qq
 apt-get clean
 
-echo "I: GRT pool: $(find "$POOL" -maxdepth 1 -name '*.deb' | wc -l) packages, $(du -sh "$POOL" | cut -f1)"
+pool_count=$(find "$POOL" -maxdepth 1 -name '*.deb' | wc -l)
+echo "I: GRT pool: $pool_count packages, $(du -sh "$POOL" | cut -f1)"
+
+# The suite needs about sixty packages. An order of magnitude more means the pool
+# has picked up something that is not a dependency of it, which is how the apt
+# cache ended up in here once already.
+if [ "$pool_count" -gt 150 ]; then
+	echo "E: pool has $pool_count packages; the suite needs around 60." >&2
+	echo "   Something other than the suite's dependencies is being collected." >&2
+	exit 1
+fi
 echo "I: nothing from it is installed; the installer does that on request"

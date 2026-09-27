@@ -26,6 +26,18 @@ GRUB_TIMEOUT=10
 grub_cfg=boot/grub/grub.cfg
 [ -f "$grub_cfg" ] || { echo "E: $grub_cfg not found (cwd: $(pwd))" >&2; exit 1; }
 
+# The menu still said "Live system (amd64)". The profile is read from the chroot
+# rather than passed in, because binary hooks get no environment from build.sh.
+profile=$(cat ../chroot/etc/grt-os/profile 2>/dev/null || echo "")
+case "$profile" in
+	snek) osname="GRT Snek OS" ;;
+	chik) osname="GRT Chik OS" ;;
+	*)    echo "E: cannot read the profile from ../chroot/etc/grt-os/profile" >&2; exit 1 ;;
+esac
+sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" "$grub_cfg"
+[ -f isolinux/live.cfg ] && sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" isolinux/live.cfg
+echo "I: boot menu renamed to ${osname}"
+
 if ! grep -q '^set timeout=' "$grub_cfg"; then
 	sed -i "1i set timeout=${GRUB_TIMEOUT}" "$grub_cfg"
 	echo "I: grub timeout set to ${GRUB_TIMEOUT}s"

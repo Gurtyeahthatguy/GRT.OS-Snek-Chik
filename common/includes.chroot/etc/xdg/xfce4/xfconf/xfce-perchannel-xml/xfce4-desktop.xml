@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<channel name="xfce4-desktop" version="1.0">
+  <property name="backdrop" type="empty">
+    <property name="screen0" type="empty">
+      <property name="monitor0" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string"
+                    value="/usr/share/backgrounds/grt/gadsden.png"/>
+        </property>
+      </property>
+      <!-- Xorg names the monitor differently depending on the driver, and XFCE
+           looks up the backdrop by that name. Under qemu it is Virtual-1; on real
+           hardware it is eDP-1, HDMI-1 and so on. Setting only monitor0 leaves
+           most machines on the Debian default, so the common names are covered. -->
+      <property name="monitorVirtual-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string"
+                    value="/usr/share/backgrounds/grt/gadsden.png"/>
+        </property>
+      </property>
+      <property name="monitoreDP-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string"
+                    value="/usr/share/backgrounds/grt/gadsden.png"/>
+        </property>
+      </property>
+    </property>
+  </property>
+</channel>

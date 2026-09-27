@@ -64,3 +64,8 @@ desktop-file-utils
 #   xfce4-goodies   — a metapackage is the opposite of a curated list
 #   xterm           — a second terminal nobody asked for
 #   printing        — see hooks/normal/0100-strip-services.hook.chroot
+
+# Branding. Zainer Gotico-Antiqua, a 15th century type between gothic and roman:
+# the closest thing Debian packages to the blackletter look, and a real package
+# rather than a font downloaded from somewhere with no provenance.
+fonts-gotico-antiqua

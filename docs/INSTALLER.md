@@ -12,11 +12,12 @@ serves both systems; the profile manifest decides which pages exist.
 WebKitGTK — a browser engine with a JIT — into the base image of both systems, permanently,
 for everyone, including a Chik user who installs nothing. The whole point of this design is
 that the system starts with no GRT programs and the engine arrives only if someone asks for
-one. An installer built on a webview would make that impossible on the first boot. GTK4, from
-Python or Rust, draws the same pages and adds nothing that is not already there for XFCE.
+one. An installer built on a webview would make that impossible on the first boot. **Rust with GTK4** draws the same pages and adds nothing that is not already there for XFCE.
 
-The cost is real and worth naming: it is a second stack beside the suite's Tauri, and the group
-knows Tauri better. That is the price of Chik being able to exist without a browser engine.
+Rust rather than Python: one language with the core that touches partitions, one compiled
+artifact, and no interpreter in the base image for the sake of the installer alone. The cost is
+real and worth naming — gtk4-rs is slower to write than a webview and nobody in the group uses
+it yet. That is the price of Chik being able to exist without a browser engine.
 
 One caveat worth stating rather than discovering later: writing a custom *frontend* is a few
 weeks of work, writing a custom *partitioner* is where installers eat data. The frontend is
@@ -29,10 +30,11 @@ table.
 ```
 installer/
 ├── core/                 partitioning, LUKS, copy, bootloader — profile-agnostic
-├── ui/                   GTK frontend, one page per decision
+├── ui/                   gtk4-rs frontend, one page per decision
 └── manifests/
     ├── snek.yaml
-    └── chik.yaml
+    ├── chik.yaml
+    └── software.yaml     the office, antivirus and gaming entries
 ```
 
 The manifest lists pages, options per page, and the note shown for each option. Adding a VPN

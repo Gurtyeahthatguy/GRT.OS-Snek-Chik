@@ -1,0 +1,12 @@
+gadsden.png
+
+  Source:  https://commons.wikimedia.org/wiki/File:Gadsden_flag.svg
+  Author:  Christopher Gadsden (1724-1805); SVG by Lexicon and Vikrum
+  Licence: Public domain
+  Fetched: 1920x1280 PNG rendering of the Commons SVG
+
+The flag is from 1775 and the design is long out of copyright, so it can ship in
+an image whose own licence is MIT without adding a condition to it. Recorded here
+rather than in a commit message because docs/LICENSING.md makes the point that an
+ISO is an aggregate of things under their own terms, and an asset with no
+provenance is the easiest way to make that claim untrue.

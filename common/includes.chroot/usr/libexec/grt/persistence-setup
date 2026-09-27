@@ -75,8 +75,11 @@ mount /dev/mapper/grt-persistence-setup "$MNT"
 # Only the home directory persists. Not /etc, not /var: a persistent system
 # configuration is a persistent place for something to hide, and re-applying the
 # hardening from the ISO on every boot is the point of a live system.
+# /home/grt, not /home/user: live-config.username=grt on the kernel command line
+# decides this, and a persistence.conf that names the wrong home mounts nothing
+# while appearing to work.
 cat > "$MNT/persistence.conf" <<'EOF'
-/home/user union
+/home/grt union
 EOF
 
 umount "$MNT"
@@ -90,6 +93,6 @@ Done.
 To use it, pick "Start with encrypted persistence" at the boot menu. The default
 entry ignores this volume entirely, so booting normally still leaves no trace.
 
-Only /home/user persists. System configuration is rebuilt from the ISO on every
+Only /home/grt persists. System configuration is rebuilt from the ISO on every
 boot, which is why the hardening cannot be worn away by something that got in.
 EOF
