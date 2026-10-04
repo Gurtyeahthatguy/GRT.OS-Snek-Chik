@@ -23,6 +23,15 @@ if [ ! -d "$POOL" ]; then
 	exit 1
 fi
 
+# The image ships with no apt lists (--apt-indices false), so the pool's index
+# has to be read before anything can be installed from it. Scoped to the local
+# source: a full update would try to reach Debian and hang behind a default-deny
+# firewall.
+apt-get update \
+	-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list \
+	-o Dir::Etc::sourceparts=- \
+	-o APT::Get::List-Cleanup=0
+
 # --no-install-recommends to match how the image was built and how the installer
 # installs. Without it apt wants 153 packages where 19 will do, and most of them
 # are not on the medium.

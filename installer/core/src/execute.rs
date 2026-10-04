@@ -47,6 +47,14 @@ pub fn run(actions: &[Action], mode: Mode) -> Vec<Outcome> {
         }
 
         let result = match action {
+            Action::RefreshPool => Command::new("apt-get")
+                .args([
+                    "update",
+                    "-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list",
+                    "-o", "Dir::Etc::sourceparts=-",
+                    "-o", "APT::Get::List-Cleanup=0",
+                ])
+                .output(),
             Action::AptInstall { package_name } => Command::new("apt-get")
                 .args(["install", "--no-install-recommends", "-y", package_name])
                 .output(),

@@ -82,6 +82,12 @@ def main():
     # display that is already there. Output goes to the serial console, which is
     # where a WebKit complaint about its sandbox would appear.
     script = (
+        # The same scoped refresh the installer does. The image ships no apt
+        # lists, so without this apt says "Unable to locate package" — and a
+        # test that skips the step the product performs is testing a path
+        # nobody takes.
+        "apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list "
+        "-o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 > /dev/ttyS0 2>&1; "
         f"apt-get install --no-install-recommends -y {MODULE} > /dev/ttyS0 2>&1; "
         f"echo GRT-INSTALL-RC=$? > /dev/ttyS0; "
         "for i in 1 2 3 4 5 6 7 8 9 10; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 3; done; "

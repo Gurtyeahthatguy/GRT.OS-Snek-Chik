@@ -146,6 +146,19 @@ grep -rqs "file:/usr/share/grt/pool" /etc/apt/sources.list.d/ \
 	&& ok "pool is an apt source" \
 	|| bad "pool" "the pool is not in apt sources; installing offline will fail"
 
+# Being an apt source is not the same as being installable. The image ships no
+# apt lists, so without reading the pool index first apt answers "Unable to
+# locate package grt-read" — which it did, on an image where every check above
+# passed. Resolve a real install, without performing one.
+if apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list \
+	-o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >/dev/null 2>&1 \
+	&& apt-get install -s --no-install-recommends -y grt-read >/dev/null 2>&1
+then
+	ok "a module resolves from the pool offline"
+else
+	bad "pool" "apt cannot resolve grt-read from the medium; the installer would fail"
+fi
+
 # The claim is that no GRT program is installed until someone asks.
 if dpkg -l 2>/dev/null | grep -qE "^ii +grt-(read|graphs|slides|paper|notes|dates|grid|tables) "; then
 	if [ -r /home/grt/.config/grt/software.list ]; then

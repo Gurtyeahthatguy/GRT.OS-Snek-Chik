@@ -9,6 +9,17 @@ use crate::manifest::{Entry, State};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
+    /// Read the index of the pool on the medium.
+    ///
+    /// The image ships with no apt lists — live-build is told --apt-indices
+    /// false, because indices for a mirror the firewall will not let us reach
+    /// are dead weight. Without this step apt answers "Unable to locate package
+    /// grt-read" and the installer cannot install anything at all, which is
+    /// exactly what it did until someone booted an image and tried.
+    ///
+    /// Scoped to the local source only: a full update would try to reach Debian
+    /// and hang behind a default-deny firewall.
+    RefreshPool,
     /// Install from the pool on the medium. Offline: the packages and every
     /// dependency they need are already there.
     AptInstall { package_name: String },
@@ -21,6 +32,12 @@ impl Action {
     /// so nobody has to trust a paraphrase of the command.
     pub fn command(&self) -> String {
         match self {
+            Action::RefreshPool => concat!(
+                "apt-get update",
+                " -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list",
+                " -o Dir::Etc::sourceparts=-",
+                " -o APT::Get::List-Cleanup=0"
+            ).to_string(),
             Action::AptInstall { package_name } => {
                 format!("apt-get install --no-install-recommends -y {package_name}")
             }
@@ -66,7 +83,17 @@ impl std::error::Error for PlanError {}
 /// package inside it is `grt-read`. apt is given the package name; the glob in
 /// the manifest exists so the build can check the file is really on the medium.
 pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
-    entries
+    let mut actions: Vec<Action> = Vec::new();
+
+    // Anything coming from the pool needs its index read first.
+    if entries
+        .iter()
+        .any(|e| e.flatpak.is_none() && e.package.is_some())
+    {
+        actions.push(Action::RefreshPool);
+    }
+
+    let rest: Vec<Action> = entries
         .iter()
         .map(|e| {
             if e.state != State::Available {
@@ -84,7 +111,10 @@ pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
             }
             Err(PlanError::NothingToInstall { id: e.id.clone() })
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+
+    actions.extend(rest);
+    Ok(actions)
 }
 
 #[cfg(test)]
@@ -118,19 +148,22 @@ gaming:
     fn a_package_becomes_an_offline_apt_install() {
         let m = manifest();
         let actions = plan(&[&m.office[0]]).unwrap();
+        assert_eq!(actions[0], Action::RefreshPool, "the index is read first");
         assert_eq!(
-            actions[0],
+            actions[1],
             Action::AptInstall {
                 package_name: "grt-read".into()
             }
         );
-        assert!(!actions[0].needs_network(), "the pool is on the medium");
+        assert!(actions.iter().all(|a| !a.needs_network()), "the pool is on the medium");
     }
 
     #[test]
     fn a_flatpak_is_flagged_as_needing_the_network() {
         let m = manifest();
         let actions = plan(&[&m.gaming[0]]).unwrap();
+        // A Flatpak on its own needs no pool refresh.
+        assert_eq!(actions.len(), 1);
         assert!(actions[0].needs_network());
     }
 
@@ -146,8 +179,10 @@ gaming:
         let m = manifest();
         let actions = plan(&[&m.office[0]]).unwrap();
         assert_eq!(
-            actions[0].command(),
+            actions[1].command(),
             "apt-get install --no-install-recommends -y grt-read"
         );
+        assert!(actions[0].command().contains("grt-local.list"),
+                "the refresh is scoped to the local pool, not the whole of Debian");
     }
 }
