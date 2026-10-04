@@ -62,7 +62,7 @@ suite's ephemeral mode.
 | Flatpak | present | not installed | no Flatpak means no attack surface and no userns requirement |
 | `kernel.unprivileged_userns_clone` | 1 (Flatpak requires it) | 0 | unprivileged userns is a recurring LPE source |
 | `kernel.yama.ptrace_scope` | 1 (Steam overlay needs it) | 2 | 3 breaks debugging entirely; 2 is the strict usable value |
-| `mitigations=` | `auto` | `on` | Chik accepts the CPU cost |
+| `mitigations=` | `auto` | `auto,nosmt` | Chik accepts the CPU cost, and losing SMT where a mitigation needs it. `on` is not a value the kernel has |
 | Lockdown | off | `lockdown=confidentiality` | blocks kernel memory reads even as root |
 | Module loading | normal | `module.sig_enforce=1`, `kernel.modules_disabled=1` after boot | no post-boot module injection |
 | IOMMU | default | `intel_iommu=on amd_iommu=on efi=disable_early_pci_dma` | DMA attacks over Thunderbolt/PCIe |

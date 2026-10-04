@@ -1,0 +1,17 @@
+[Unit]
+Description=Reinstall the GRT modules chosen before the last reboot
+After=local-fs.target live-config.service
+# Before the greeter, so the applications are there when the desktop is. The
+# pool is on the medium, so this is a local install and not a download; the
+# timeout is for the pathological case, not the normal one.
+Before=display-manager.service
+ConditionPathExists=/home/grt/.config/grt/software.list
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300
+ExecStart=/usr/libexec/grt/restore-software
+
+[Install]
+WantedBy=multi-user.target

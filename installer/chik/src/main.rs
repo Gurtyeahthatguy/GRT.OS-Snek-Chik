@@ -1,16 +1,51 @@
 // SPDX-License-Identifier: MIT
-//! The GRT Chik OS installer.
+//! The GRT Chik OS software installer.
 //!
-//! A separate program from the other system's: separate pages, separate
-//! manifest view, and it ships only in the GRT Chik OS ISO. The GTK4 front end is not
-//! written yet; this is the part that can already be exercised without a
-//! display, so that the manifest and the plan are under test before any pixel
-//! is drawn.
+//! A separate program from the other system's: it ships only in the GRT Chik OS
+//! ISO and knows nothing about the other. The GTK4 front end replaces this
+//! text one later; what is underneath — the manifest, the plan, the execution,
+//! and the record of what was chosen — is the same either way.
+//!
+//! The system boots with no GRT programs. This asks which ones are wanted, and
+//! can be run again at any time from the menu. Everything it installs comes
+//! from the pool on the medium, so it works offline behind a default-deny
+//! firewall.
 
-use grt_installer_core::{manifest::Manifest, plan, MANIFEST_PATH};
+use grt_installer_core::{
+    execute::{self, Mode, Status},
+    manifest::{Entry, Manifest},
+    plan, MANIFEST_PATH,
+};
+use std::io::{BufRead, Write};
 
 const PROFILE: &str = "chik";
 const OS_NAME: &str = "GRT Chik OS";
+
+/// Written into the user's home, which is the only thing encrypted persistence
+/// keeps. The list survives a reboot; the packages do not, and are reinstalled
+/// from the pool at boot by grt-restore-software.service. That way /usr stays
+/// amnesiac and the hardening is rebuilt from the ISO every time.
+fn selection_file() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::Path::new(&home).join(".config/grt/software.list"))
+}
+
+fn record_selection(chosen: &[&Entry]) {
+    let Some(path) = selection_file() else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let body: String = chosen
+        .iter()
+        .map(|e| format!("{}\n", e.id))
+        .collect();
+    match std::fs::write(&path, body) {
+        Ok(()) => println!("\nRemembered in {}", path.display()),
+        // Not fatal: the install already happened. Saying so is the point,
+        // because the difference only shows up at the next boot.
+        Err(e) => eprintln!("\nCould not record the selection ({e}); it will not come back after a reboot"),
+    }
+}
 
 fn main() -> std::process::ExitCode {
     let path = std::env::args()
@@ -20,45 +55,139 @@ fn main() -> std::process::ExitCode {
     let manifest = match Manifest::load(std::path::Path::new(&path)) {
         Ok(m) => m,
         Err(e) => {
-            eprintln!("{OS_NAME} installer: {e}");
+            eprintln!("{OS_NAME}: {e}");
             return std::process::ExitCode::FAILURE;
         }
     };
 
+    let entries: Vec<&Entry> = manifest.for_profile(PROFILE).collect();
+
     println!("{OS_NAME} — software");
     println!();
-    for entry in manifest.for_profile(PROFILE) {
-        let mark = if entry.state.selectable() { "[ ]" } else { "[—]" };
-        let tail = if entry.state.selectable() {
-            String::new()
+    println!("Nothing here is installed yet. Pick what you want; you can run this");
+    println!("again later from the menu. Everything comes from this medium, so it");
+    println!("works with no network.");
+    println!();
+
+    for (i, e) in entries.iter().enumerate() {
+        if e.state.selectable() {
+            println!("  {:>2}. {:<16} {}", i + 1, e.name, e.note);
         } else {
-            // Never colour alone: the words carry the state for anyone who
-            // cannot see the red, on a monochrome screen, or through a reader.
-            "  (not ready)".to_string()
-        };
-        println!("  {mark} {:<18}{}{}", entry.name, entry.note, tail);
+            // Red is not the only signal, and here there is no colour at all:
+            // the marker and the words carry it.
+            println!("   -- {:<16} {}  (not ready)", e.name, e.note);
+        }
     }
 
-    // What ticking every available box would do, shown as the commands
-    // themselves rather than a paraphrase of them.
-    let chosen: Vec<_> = manifest
-        .for_profile(PROFILE)
-        .filter(|e| e.state.selectable())
-        .collect();
-    match plan(&chosen) {
-        Ok(actions) => {
-            println!();
-            println!("selecting all of the above would run:");
-            for a in &actions {
-                let net = if a.needs_network() { "  [needs network]" } else { "" };
-                println!("  {}{}", a.command(), net);
+    println!();
+    print!("Numbers separated by spaces, 'all', or nothing to skip: ");
+    let _ = std::io::stdout().flush();
+
+    let mut line = String::new();
+    if std::io::stdin().lock().read_line(&mut line).is_err() {
+        eprintln!("could not read a selection");
+        return std::process::ExitCode::FAILURE;
+    }
+    let line = line.trim();
+
+    let chosen: Vec<&Entry> = if line.is_empty() {
+        Vec::new()
+    } else if line.eq_ignore_ascii_case("all") {
+        entries.iter().copied().filter(|e| e.state.selectable()).collect()
+    } else {
+        let mut picked = Vec::new();
+        for tok in line.split_whitespace() {
+            match tok.parse::<usize>() {
+                Ok(n) if n >= 1 && n <= entries.len() => {
+                    let e = entries[n - 1];
+                    if e.state.selectable() {
+                        picked.push(e);
+                    } else {
+                        eprintln!("{} is not ready and cannot be installed", e.name);
+                        return std::process::ExitCode::FAILURE;
+                    }
+                }
+                _ => {
+                    eprintln!("'{tok}' is not one of the numbers above");
+                    return std::process::ExitCode::FAILURE;
+                }
             }
         }
+        picked
+    };
+
+    if chosen.is_empty() {
+        println!("Nothing selected. Run this again whenever you want.");
+        return std::process::ExitCode::SUCCESS;
+    }
+
+    let actions = match plan(&chosen) {
+        Ok(a) => a,
         Err(e) => {
             eprintln!("cannot plan: {e}");
             return std::process::ExitCode::FAILURE;
         }
+    };
+
+    // The commands themselves, not a description of them. Nobody has to trust a
+    // paraphrase of what is about to run as root.
+    println!();
+    println!("This will run:");
+    for a in &actions {
+        let net = if a.needs_network() { "   [needs network]" } else { "" };
+        println!("  {}{}", a.command(), net);
     }
 
+    let root = unsafe { libc_geteuid() } == 0;
+    if !root {
+        println!();
+        println!("Not running as root, so nothing was changed. To install:");
+        println!("  sudo {} {}", std::env::args().next().unwrap_or_default(), path);
+        let _ = execute::run(&actions, Mode::DryRun);
+        return std::process::ExitCode::SUCCESS;
+    }
+
+    print!("\nProceed? [y/N] ");
+    let _ = std::io::stdout().flush();
+    let mut answer = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut answer);
+    if !answer.trim().eq_ignore_ascii_case("y") {
+        println!("Nothing was changed.");
+        return std::process::ExitCode::SUCCESS;
+    }
+
+    println!();
+    let outcomes = execute::run(&actions, Mode::Execute);
+    let mut failed = false;
+    for o in &outcomes {
+        match &o.status {
+            Status::Succeeded => println!("  ok      {}", o.action.command()),
+            Status::Planned => println!("  planned {}", o.action.command()),
+            Status::Failed { code, output } => {
+                failed = true;
+                println!("  FAILED  {}", o.action.command());
+                if let Some(c) = code {
+                    println!("          exit {c}");
+                }
+                for l in output.lines().take(6) {
+                    println!("          {l}");
+                }
+            }
+        }
+    }
+
+    if failed {
+        println!();
+        println!("Stopped at the first failure; nothing after it was attempted.");
+        return std::process::ExitCode::FAILURE;
+    }
+
+    record_selection(&chosen);
     std::process::ExitCode::SUCCESS
+}
+
+// One extern rather than a dependency on the libc crate for a single call.
+extern "C" {
+    #[link_name = "geteuid"]
+    fn libc_geteuid() -> u32;
 }

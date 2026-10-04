@@ -40,10 +40,14 @@ Everything below is additional.
 
 ```
 slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none
-mitigations=on lockdown=confidentiality module.sig_enforce=1
+mitigations=auto,nosmt lockdown=confidentiality module.sig_enforce=1
 intel_iommu=on amd_iommu=on efi=disable_early_pci_dma debugfs=off
 ```
 
+- `mitigations=auto,nosmt` is every mitigation the kernel has, SMT disabled where one needs
+  it. Not `mitigations=on`: the kernel has no such value and answers it with
+  "Unsupported mitigations=on, system may still be vulnerable" — which is what it did here
+  until the selftest was taught to read what the kernel said rather than what it was passed
 - `lockdown=confidentiality` blocks reading kernel memory even as root
 - `module.sig_enforce=1` refuses unsigned modules; `kernel.modules_disabled=1` is set once boot
   completes, so no module can be loaded afterwards at all

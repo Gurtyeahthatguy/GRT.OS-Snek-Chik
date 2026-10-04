@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Reinstalls the modules chosen before the last reboot.
+#
+# Encrypted persistence keeps the list, not the programs. /usr stays amnesiac,
+# so the hardening is rebuilt from the ISO on every boot and cannot be worn away
+# by anything that got in — and the applications come back anyway, from the pool
+# on the medium, with no network.
+set -eu
+
+LIST=/home/grt/.config/grt/software.list
+POOL=/usr/share/grt/pool
+
+[ -r "$LIST" ] || exit 0
+
+pkgs=$(grep -vE '^[[:space:]]*(#|$)' "$LIST" | tr '\n' ' ')
+[ -n "$pkgs" ] || exit 0
+
+echo "restoring: $pkgs"
+
+if [ ! -d "$POOL" ]; then
+	echo "the pool at $POOL is not present; nothing can be restored offline" >&2
+	exit 1
+fi
+
+# --no-install-recommends to match how the image was built and how the installer
+# installs. Without it apt wants 153 packages where 19 will do, and most of them
+# are not on the medium.
+apt-get install --no-install-recommends -y $pkgs

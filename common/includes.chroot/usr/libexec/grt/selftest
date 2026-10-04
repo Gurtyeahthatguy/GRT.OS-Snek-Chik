@@ -108,6 +108,59 @@ else
 	none "not a live session"
 fi
 
+# A parameter on the command line is not a parameter the kernel took. It prints
+# "Unsupported <param>" and boots anyway, so the string check passes while the
+# setting does nothing — which is how Chik ran with mitigations=on, a value the
+# kernel does not have, and a green selftest.
+unsup=$(dmesg 2>/dev/null | grep -i "Unsupported.*mitigations\|Unknown kernel command line" | head -3)
+if [ -z "$unsup" ]; then
+	ok "the kernel accepted every boot parameter"
+else
+	bad "boot parameters" "the kernel rejected some of what it was given"
+	echo "$unsup" | sed "s/^/           /"
+fi
+
+echo
+echo "installer and software pool"
+# An ISO that carries the packages and no way to install them is not usable, and
+# nothing else in this test would notice: every other check passes on an image
+# with no installer at all.
+[ -x /usr/bin/grt-software ] \
+	&& ok "installer present ($(readlink -f /usr/bin/grt-software | xargs basename))" \
+	|| bad "installer" "/usr/bin/grt-software is missing"
+[ -r /usr/share/grt/installer/software.yaml ] \
+	&& ok "software manifest present" \
+	|| bad "installer" "no manifest at /usr/share/grt/installer/software.yaml"
+[ -r /usr/share/applications/grt-software.desktop ] \
+	&& ok "menu entry present" \
+	|| bad "installer" "no menu entry"
+
+pool_n=$(find /usr/share/grt/pool -maxdepth 1 -name "*.deb" 2>/dev/null | wc -l)
+[ "$pool_n" -gt 0 ] \
+	&& ok "offline pool: $pool_n packages" \
+	|| bad "pool" "no packages at /usr/share/grt/pool"
+[ -r /usr/share/grt/pool/Packages ] \
+	&& ok "pool index present" \
+	|| bad "pool" "no Packages index; apt cannot install from the medium"
+grep -rqs "file:/usr/share/grt/pool" /etc/apt/sources.list.d/ \
+	&& ok "pool is an apt source" \
+	|| bad "pool" "the pool is not in apt sources; installing offline will fail"
+
+# The claim is that no GRT program is installed until someone asks.
+if dpkg -l 2>/dev/null | grep -qE "^ii +grt-(read|graphs|slides|paper|notes|dates|grid|tables) "; then
+	if [ -r /home/grt/.config/grt/software.list ]; then
+		ok "GRT modules installed, and a recorded selection explains why"
+	else
+		bad "suite" "GRT modules are installed but nobody chose them"
+	fi
+else
+	ok "no GRT program installed, as designed"
+fi
+
+systemctl is-enabled grt-restore-software.service >/dev/null 2>&1 \
+	&& ok "grt-restore-software.service enabled" \
+	|| bad "persistence" "the service that brings chosen modules back is not enabled"
+
 echo
 echo "mandatory access control"
 # Read the kernel's own list rather than ask a tool. aa-status has changed its
@@ -153,7 +206,7 @@ case "$PROFILE" in
 		sysctl_is kernel.unprivileged_userns_clone 0
 		sysctl_is kernel.yama.ptrace_scope 2
 		sysctl_is kernel.sysrq 0
-		for p in mitigations=on lockdown=confidentiality module.sig_enforce=1; do
+		for p in mitigations=auto,nosmt lockdown=confidentiality module.sig_enforce=1; do
 			grep -qw -- "$p" /proc/cmdline && ok "boot parameter $p" || bad "boot parameter $p" "missing"
 		done
 		[ -z "$(swapon --show --noheadings 2>/dev/null)" ] && ok "no swap active" || bad "swap" "swap is active on a system that must not have it"
@@ -174,7 +227,7 @@ case "$PROFILE" in
 		sysctl_is kernel.unprivileged_userns_clone 1
 		sysctl_is kernel.yama.ptrace_scope 1
 		grep -qw -- "mitigations=auto" /proc/cmdline && ok "boot parameter mitigations=auto" || bad "boot parameter mitigations=auto" "missing"
-		grep -qw -- "mitigations=on" /proc/cmdline && bad "mitigations" "both auto and on are on the command line" || ok "mitigations set once, not twice"
+		mcount=$(tr " " "\n" < /proc/cmdline | grep -c "^mitigations="); [ "$mcount" -eq 1 ] && ok "mitigations set once, not twice" || bad "mitigations" "set $mcount times on the command line"
 		[ -s /etc/grt-os/tradeoffs ] && ok "/etc/grt-os/tradeoffs is present and non-empty" || bad "tradeoffs" "the file the design document promises is missing"
 		dpkg -l flatpak 2>/dev/null | grep -q '^ii' && ok "flatpak present for the gaming context" || bad "flatpak" "missing"
 		;;

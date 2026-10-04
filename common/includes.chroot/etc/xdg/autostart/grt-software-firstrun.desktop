@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GRT software (first run)
+Exec=/usr/libexec/grt/software-firstrun
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

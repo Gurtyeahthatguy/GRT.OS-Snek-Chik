@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Enables the GRT services shipped in includes.chroot. A unit file that is
+# present but not enabled is the same as one that is absent, and looks like one
+# that works.
+set -e
+
+systemctl enable grt-restore-software.service
+
+# Fail rather than ship an image whose menu entry points at nothing.
+for f in /usr/bin/grt-software /usr/share/grt/installer/software.yaml \
+         /usr/libexec/grt/restore-software /usr/libexec/grt/software-firstrun
+do
+	[ -e "$f" ] || { echo "E: $f is missing from the image" >&2; exit 1; }
+done
+
+echo "I: GRT services enabled; installer is $(readlink /usr/bin/grt-software)"

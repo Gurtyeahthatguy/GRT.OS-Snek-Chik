@@ -8,7 +8,7 @@ services, kernel hardening applied, AppArmor enforcing 39 of 45 profiles with
 none in complain, amnesiac boot — with the Secure Boot chain intact from Debian's
 signed shim through to a running XFCE desktop. The profile delta is verified on
 booted images, not asserted: Snek runs with `unprivileged_userns_clone=1`,
-`ptrace_scope=1` and `mitigations=auto`; Chik with `0`, `2` and `mitigations=on`
+`ptrace_scope=1` and `mitigations=auto`; Chik with `0`, `2` and `mitigations=auto,nosmt`
 plus lockdown, module signature enforcement and the IOMMU parameters.
 
 Not yet built: the installer (`installer/` holds its manifest and no code), the

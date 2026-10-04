@@ -20,8 +20,8 @@ kernel.yama.ptrace_scope = 1
     GRT Chik OS sets this to 2.
 
 mitigations=auto
-    Relaxed for: performance on older CPUs.
-    GRT Chik OS uses mitigations=on.
+    Relaxed for: performance on older CPUs, and keeping SMT.
+    GRT Chik OS uses mitigations=auto,nosmt.
 
 Proprietary GPU drivers, if you chose them at install time
     Relaxed for: most games will not run acceptably without them.

@@ -9,9 +9,11 @@
 
 pub mod manifest;
 pub mod plan;
+pub mod execute;
 
 pub use manifest::{Entry, Manifest, State};
 pub use plan::{plan, Action};
+pub use execute::{run, Mode, Outcome, Status};
 
 /// Where the manifest lives on an installed system.
 pub const MANIFEST_PATH: &str = "/usr/share/grt/installer/software.yaml";

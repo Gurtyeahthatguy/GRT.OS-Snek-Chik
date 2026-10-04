@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Opens the software chooser the first time someone logs in, and never again by
+# itself. The menu entry is always there; this only makes sure the question gets
+# asked once rather than waiting to be discovered.
+set -eu
+
+[ -e "$HOME/.config/grt/software.list" ] && exit 0
+[ -e "$HOME/.config/grt/.firstrun-done" ] && exit 0
+
+mkdir -p "$HOME/.config/grt"
+touch "$HOME/.config/grt/.firstrun-done"
+
+exec xfce4-terminal --title="GRT software" --command="/usr/bin/grt-software"

@@ -68,6 +68,33 @@ done
 mkdir -p "$BUILD/config/includes.chroot/etc/grt-os"
 printf '%s\n' "$PROFILE" > "$BUILD/config/includes.chroot/etc/grt-os/profile"
 
+# ---- build and stage this profile's installer -------------------------------
+# Compiled inside Debian trixie against the same GTK and glibc the image has.
+# Only this profile's binary is staged: Snek's ISO carries grt-installer-snek
+# and Chik's carries grt-installer-chik, and neither contains the other.
+if [ "${GRT_SKIP_INSTALLER:-0}" = "1" ]; then
+	echo "GRT_SKIP_INSTALLER=1: building without the installer"
+else
+	"$ENGINE" build -q -t grt-installer-build:trixie -f "$ROOT/installer/Containerfile" "$ROOT/installer" >/dev/null
+	"$ENGINE" run --rm -v "$ROOT/installer:/src:Z" grt-installer-build:trixie \
+		cargo build --release --bin "grt-installer-$PROFILE" >/dev/null 2>&1 || {
+			echo "the installer did not build; fix that before shipping an image without it" >&2
+			exit 1
+		}
+	BIN="$ROOT/installer/target/release/grt-installer-$PROFILE"
+	[ -x "$BIN" ] || { echo "no installer binary at $BIN" >&2; exit 1; }
+
+	mkdir -p "$BUILD/config/includes.chroot/usr/bin" \
+	         "$BUILD/config/includes.chroot/usr/share/grt/installer"
+	cp "$BIN" "$BUILD/config/includes.chroot/usr/bin/grt-installer-$PROFILE"
+	# A stable name for the menu entry and the first-run hook, so neither has to
+	# know which system it is on.
+	ln -sf "grt-installer-$PROFILE" "$BUILD/config/includes.chroot/usr/bin/grt-software"
+	cp "$ROOT/installer/manifests/software.yaml" \
+	   "$BUILD/config/includes.chroot/usr/share/grt/installer/software.yaml"
+	echo "staged grt-installer-$PROFILE ($(du -h "$BIN" | cut -f1))"
+fi
+
 # ---- stage the GRT suite packages ------------------------------------------
 # They are staged as files, not as packages.chroot: anything in packages.chroot
 # is installed into the image, and this system starts with no GRT programs. The

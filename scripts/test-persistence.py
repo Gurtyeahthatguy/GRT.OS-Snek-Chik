@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Proves encrypted persistence across reboots, or shows that it does not.
+
+Three boots of the same image against the same virtual USB stick:
+
+  1. create the LUKS volume
+  2. boot with persistence, write a marker in the home and one in /etc
+  3. boot with persistence again and check the home marker survived and the
+     /etc one did not
+
+The third boot is the whole point. Persistence that keeps the home is the
+feature; persistence that also keeps /etc would mean the hardening is no longer
+rebuilt from the ISO every time, which the design refuses.
+
+The passphrase is typed over a bidirectional serial console, because that is
+what a person does and there is no reason for the test to take an easier path
+than the user.
+"""
+
+import os
+import re
+import shlex
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+PASSPHRASE = "correct-horse-battery-staple"
+DISK_MB = 700
+
+
+def sh(cmd, **kw):
+    return subprocess.run(cmd, shell=isinstance(cmd, str), check=True, **kw)
+
+
+def extract_boot_files(iso: Path, out: Path) -> str:
+    """kernel, initrd and the real command line, taken out of the ISO."""
+    engine = "podman" if subprocess.run(["which", "podman"], capture_output=True).returncode == 0 else "docker"
+    sh([engine, "run", "--rm",
+        "-v", f"{iso}:/iso:ro,Z", "-v", f"{out}:/o:Z",
+        "grt-os-build:trixie", "sh", "-c",
+        "xorriso -osirrox on -indev /iso "
+        "-extract /live/vmlinuz /o/vmlinuz "
+        "-extract /live/initrd.img /o/initrd.img "
+        "-extract /boot/grub/grub.cfg /o/grub.cfg 2>/dev/null; chmod 0644 /o/*"],
+       capture_output=True)
+    cfg = (out / "grub.cfg").read_text(errors="replace")
+    m = re.search(r"(boot=live[^\n]*)", cfg)
+    if not m:
+        raise SystemExit("could not read a command line out of the ISO")
+    # findiso is a GRUB variable; booting the kernel directly leaves it
+    # unexpanded and live-boot then looks for a path that is a literal string.
+    return re.sub(r"findiso=\S*", "", m.group(1)).strip()
+
+
+class Serial:
+    """Reads the guest's console and can answer it."""
+
+    def __init__(self, path):
+        self.path = path
+        self.buf = ""
+        self.lock = threading.Lock()
+        self.sock = None
+        self.stop = False
+
+    def connect(self, timeout=60):
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                s = socket.socket(socket.AF_UNIX)
+                s.connect(self.path)
+                s.settimeout(0.5)
+                self.sock = s
+                threading.Thread(target=self._pump, daemon=True).start()
+                return
+            except OSError:
+                time.sleep(0.2)
+        raise SystemExit("the guest never opened its serial console")
+
+    def _pump(self):
+        while not self.stop:
+            try:
+                data = self.sock.recv(4096)
+                if not data:
+                    return
+                with self.lock:
+                    self.buf += data.decode("utf-8", "replace")
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+
+    def text(self):
+        with self.lock:
+            return self.buf
+
+    def wait_for(self, pattern, timeout):
+        end = time.time() + timeout
+        rx = re.compile(pattern)
+        while time.time() < end:
+            if rx.search(self.text()):
+                return True
+            time.sleep(0.3)
+        return False
+
+    def send(self, text):
+        self.sock.sendall(text.encode())
+
+
+def boot(work: Path, disk: Path, append: str, label: str,
+         timeout=420, answer_passphrase=False):
+    sock = f"/tmp/grt-ser-{os.getpid()}-{label}"
+    if os.path.exists(sock):
+        os.unlink(sock)
+
+    qemu = [
+        "qemu-system-x86_64", "-machine", "q35", "-m", "2048", "-smp", "2",
+        "-kernel", str(work / "vmlinuz"), "-initrd", str(work / "initrd.img"),
+        "-append", append,
+        # No CD. The stick carries the image and the persistence partition, as
+        # it does on a real machine.
+        # A USB stick, not a virtio disk. The design requires
+        # persistence-media=removable-usb so that a persistence volume on an
+        # internal disk cannot be picked up, and the first version of this test
+        # attached virtio — live-boot correctly ignored it, never asked for the
+        # passphrase, and the run produced three green checks on a feature that
+        # had not happened. The test now presents what the product requires.
+        "-device", "qemu-xhci,id=xhci",
+        "-drive", f"file={disk},format=raw,if=none,id=stick",
+        "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on",
+        "-display", "none",
+        "-serial", f"unix:{sock},server,nowait",
+        "-no-reboot",
+    ]
+    proc = subprocess.Popen(qemu, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ser = Serial(sock)
+    try:
+        ser.connect()
+        if answer_passphrase:
+            # live-boot asks once per volume. The prompt wording varies with the
+            # cryptsetup version, so match on the part that does not.
+            # live-boot asks "Please unlock disk /dev/sda1:". The first version
+            # looked for "passphrase" or "password" and matched neither.
+            if ser.wait_for(r"(?i)(unlock disk|passphrase|password)[^\n]*:", timeout=240):
+                time.sleep(1)
+                ser.send(PASSPHRASE + "\n")
+            else:
+                print(f"   [{label}] no passphrase prompt appeared")
+        ok = ser.wait_for(r"GRT-TEST-DONE", timeout=timeout)
+        # Give the guest a moment to finish writing before it powers off.
+        time.sleep(3)
+        return ok, ser.text()
+    finally:
+        ser.stop = True
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        if os.path.exists(sock):
+            os.unlink(sock)
+
+
+def run_cmd(script: str) -> str:
+    """A systemd.run value that runs `script` with its output on the console."""
+    inner = script.replace('"', '\\"')
+    return (f'systemd.run="/bin/sh -c \'{inner}\'" '
+            "systemd.run_success_action=poweroff "
+            "systemd.run_failure_action=poweroff")
+
+
+def main():
+    if len(sys.argv) < 2:
+        raise SystemExit("usage: test-persistence.py <iso>")
+    iso = Path(sys.argv[1]).resolve()
+    if not iso.is_file():
+        raise SystemExit(f"no such ISO: {iso}")
+
+    root = Path(__file__).resolve().parent.parent
+    work = Path(tempfile.mkdtemp(prefix="grt-persist-"))
+    out = root / "out" / "test"
+    out.mkdir(parents=True, exist_ok=True)
+
+    print(f"work: {work}")
+    append_base = extract_boot_files(iso, work)
+    print(f"   command line from the ISO: {append_base[:90]}...")
+
+    # A USB stick made the way a person makes one: the ISO written to it, then a
+    # second partition added after it for persistence.
+    #
+    # The first version of this test put the ISO on a virtual CD and persistence
+    # on a separate disk. live-boot then took the stick for the live medium,
+    # found no squashfs on it and died in the initramfs with "overlay needs at
+    # least one lower filesystem". That was the test being unlike reality, not
+    # the product being broken — on a real stick both live on one device.
+    disk = work / "stick.img"
+    iso_bytes = iso.stat().st_size
+    start = ((iso_bytes + 2048 * 512 - 1) // (2048 * 512)) * 2048  # aligned, in sectors
+    # Every path here is quoted: this project lives in a directory whose name
+    # contains a space, and an unquoted one made dd read "Snek-Chik" as an
+    # operand.
+    q_disk, q_iso = shlex.quote(str(disk)), shlex.quote(str(iso))
+    sh(f"truncate -s {start * 512 + DISK_MB * 1024 * 1024} {q_disk}")
+    sh(f"dd if={q_iso} of={q_disk} bs=4M conv=notrunc status=none")
+    sh(f"printf '{start},,L\\n' | sfdisk -q --append {q_disk}", capture_output=True)
+
+    # Which partition number did that become? A hybrid Debian ISO already has
+    # two of its own — the ISO9660 filesystem and a small EFI system partition —
+    # so the new one is the third. Hardcoding 2 pointed persistence-setup at the
+    # ESP, and only cryptsetup refusing a 3 MiB device stopped it from
+    # reformatting the thing that boots the stick. Read it back instead.
+    listing = subprocess.run(["sfdisk", "-l", "-o", "Device,Start", str(disk)],
+                             capture_output=True, text=True).stdout
+    part_no = None
+    for line in listing.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1].isdigit() and int(fields[1]) == start:
+            m = re.search(r"(\d+)$", fields[0])
+            if m:
+                part_no = int(m.group(1))
+    if part_no is None:
+        raise SystemExit(f"could not find the partition starting at sector {start}:\n{listing}")
+    part = f"/dev/sda{part_no}"
+    print(f"   stick: ISO + a {DISK_MB} MiB partition at sector {start} -> {part}")
+
+    console = "console=ttyS0,115200"
+    persist = ("persistence persistence-encryption=luks "
+               "persistence-media=removable-usb persistence-label=grt-persistence")
+
+    results = []
+
+    # ---- boot 1: create the volume -----------------------------------------
+    print("\n== boot 1: create the encrypted volume ==")
+    setup = (f"printf %s {PASSPHRASE} > /run/pp; "
+             "/usr/libexec/grt/persistence-setup --batch --yes "
+             f"--passphrase-file /run/pp {part} > /dev/ttyS0 2>&1; "
+             "echo GRT-TEST-DONE rc=$? > /dev/ttyS0")
+    ok, text = boot(work, disk, f"{append_base} {console} {run_cmd(setup)}", "setup")
+    (out / "persistence-boot1.log").write_text(text)
+    created = "rc=0" in text
+    print("   volume created" if created else "   FAILED to create the volume")
+    results.append(("create the LUKS volume", created))
+    if not created:
+        print(text[-1500:])
+        raise SystemExit(1)
+
+    # ---- boot 2: write markers ---------------------------------------------
+    print("\n== boot 2: boot with persistence and write markers ==")
+    # Reports whether persistence is actually mounted before writing anything.
+    # Without this the run can pass while the feature never happened: nothing
+    # persists, so "system files do not persist" is true for the wrong reason.
+    mark = ("if mount | grep -q /run/live/persistence; then "
+            "echo PERSIST=mounted > /dev/ttyS0; else "
+            "echo PERSIST=absent > /dev/ttyS0; fi; "
+            # /home, not /home/grt: the account does not exist yet at this
+            # point in the boot — live-config creates it later — and the first
+            # version of this wrote into a directory that was not there. /home
+            # is what the volume persists anyway.
+            "echo persisted > /home/grt-home-marker 2>/dev/ttyS0; "
+            "echo ephemeral > /etc/grt-etc-marker 2>/dev/ttyS0; "
+            "echo GRT-TEST-DONE > /dev/ttyS0")
+    ok, text = boot(work, disk,
+                    f"{append_base} {persist} {console} {run_cmd(mark)}",
+                    "write", answer_passphrase=True)
+    (out / "persistence-boot2.log").write_text(text)
+    mounted = "PERSIST=mounted" in text
+    print("   persistence mounted" if mounted else "   persistence NOT mounted — the rest proves nothing")
+    results.append(("persistence is actually mounted", mounted))
+    results.append(("boot with persistence and write", ok))
+    if not mounted:
+        print()
+        print("Stopping: with no persistence volume mounted, every later check")
+        print("passes for the wrong reason. Last lines of the boot log:")
+        print("\n".join(text.strip().splitlines()[-15:]))
+        return 1
+
+    # ---- boot 3: the proof --------------------------------------------------
+    print("\n== boot 3: check what survived ==")
+    check = ("if [ -f /home/grt-home-marker ]; then echo HOME=kept > /dev/ttyS0; "
+             "else echo HOME=lost > /dev/ttyS0; fi; "
+             "if [ -f /etc/grt-etc-marker ]; then echo ETC=kept > /dev/ttyS0; "
+             "else echo ETC=gone > /dev/ttyS0; fi; "
+             "echo GRT-TEST-DONE > /dev/ttyS0")
+    ok, text = boot(work, disk,
+                    f"{append_base} {persist} {console} {run_cmd(check)}",
+                    "check", answer_passphrase=True)
+    (out / "persistence-boot3.log").write_text(text)
+
+    home_kept = "HOME=kept" in text
+    etc_gone = "ETC=gone" in text
+    results.append(("the home survives a reboot", home_kept))
+    results.append(("system files do not persist", etc_gone))
+
+    print()
+    failed = 0
+    for name, good in results:
+        print(f"  {'ok  ' if good else 'FAIL'}  {name}")
+        failed += 0 if good else 1
+
+    print(f"\nlogs in {out}/persistence-boot*.log")
+    if failed:
+        print(f"{failed} check(s) failed")
+        return 1
+    print("encrypted persistence works, and keeps only what it should")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

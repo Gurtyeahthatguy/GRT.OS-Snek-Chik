@@ -12,12 +12,32 @@
 # from the one the documentation describes.
 set -eu
 
-DEV="${1:-}"
 LABEL="grt-persistence"
+DEV=""
+BATCH=0
+PASSFILE=""
+ASSUME_YES=0
+
+# Non-interactive mode exists because the installer needs it: it will create
+# this volume from a passphrase someone typed into a dialog, and it cannot
+# answer prompts. It is deliberately awkward to reach — three explicit flags,
+# no defaults, and it refuses if any is missing — because the one thing this
+# script does is erase a partition.
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--batch)           BATCH=1 ;;
+		--yes)             ASSUME_YES=1 ;;
+		--passphrase-file) shift; PASSFILE="${1:-}" ;;
+		-h|--help)         DEV=""; break ;;
+		-*)                echo "unknown option: $1" >&2; exit 2 ;;
+		*)                 DEV="$1" ;;
+	esac
+	shift
+done
 
 usage() {
 	cat <<'EOF'
-usage: persistence-setup <partition>
+usage: persistence-setup [--batch --yes --passphrase-file FILE] <partition>
 
   <partition>   an existing partition, e.g. /dev/sdb2. It will be ERASED.
 
@@ -37,6 +57,12 @@ EOF
 }
 
 [ -n "$DEV" ] || { usage; exit 2; }
+
+if [ "$BATCH" -eq 1 ]; then
+	[ "$ASSUME_YES" -eq 1 ] || { echo "--batch also requires --yes: it erases $DEV without asking" >&2; exit 2; }
+	[ -n "$PASSFILE" ] || { echo "--batch requires --passphrase-file" >&2; exit 2; }
+	[ -r "$PASSFILE" ] || { echo "cannot read the passphrase file: $PASSFILE" >&2; exit 2; }
+fi
 [ "$(id -u)" -eq 0 ] || { echo "must run as root" >&2; exit 1; }
 [ -b "$DEV" ] || { echo "$DEV is not a block device" >&2; exit 1; }
 
@@ -48,7 +74,37 @@ if [ -d "/sys/class/block/$(basename "$DEV")/device" ]; then
 	exit 1
 fi
 
+# The disk check above stops someone passing /dev/sdb instead of /dev/sdb2.
+# It does not stop them passing the EFI system partition of the stick they
+# booted from, which is a partition, and formatting that breaks the boot. The
+# only thing that caught it during testing was cryptsetup refusing a 3 MiB
+# device — luck, not a check.
+PTYPE=$(lsblk -dno PARTTYPENAME "$DEV" 2>/dev/null || echo "")
+case "$PTYPE" in
+	*EFI*|*"EFI System"*)
+		echo "$DEV is an EFI system partition. Formatting it would stop this" >&2
+		echo "medium booting. Choose a different partition." >&2
+		exit 1
+		;;
+esac
+
+if findmnt -rno TARGET --source "$DEV" >/dev/null 2>&1; then
+	echo "$DEV is mounted at $(findmnt -rno TARGET --source "$DEV" | tr "\n" " ")." >&2
+	echo "Unmount it first, or pick a partition you are not using." >&2
+	exit 1
+fi
+
 SIZE=$(lsblk -bdno SIZE "$DEV" 2>/dev/null || echo 0)
+
+# A LUKS2 header alone is 16 MiB. Anything near that size is not a persistence
+# volume, it is something else that was passed by mistake.
+MIN_MB=64
+if [ "$SIZE" -lt $((MIN_MB * 1024 * 1024)) ]; then
+	echo "$DEV is $((SIZE / 1024 / 1024)) MiB. A persistence volume needs at least" >&2
+	echo "${MIN_MB} MiB, and a partition this small is usually one passed by mistake." >&2
+	exit 1
+fi
+if [ "$BATCH" -eq 0 ]; then
 echo
 echo "About to ERASE $DEV ($((SIZE / 1024 / 1024)) MiB) and replace it with an"
 echo "encrypted persistence volume. Everything currently on it is lost."
@@ -63,9 +119,16 @@ echo
 echo "Choose a passphrase. A long one you can remember beats a short one you"
 echo "cannot: length is what defeats an offline attack on a stolen stick."
 echo
+fi
 
-cryptsetup luksFormat --type luks2 --label "$LABEL" "$DEV"
-cryptsetup open "$DEV" grt-persistence-setup
+if [ "$BATCH" -eq 1 ]; then
+	cryptsetup luksFormat --type luks2 --label "$LABEL" --batch-mode \
+		--key-file "$PASSFILE" "$DEV"
+	cryptsetup open --key-file "$PASSFILE" "$DEV" grt-persistence-setup
+else
+	cryptsetup luksFormat --type luks2 --label "$LABEL" "$DEV"
+	cryptsetup open "$DEV" grt-persistence-setup
+fi
 
 mkfs.ext4 -q -L "$LABEL" /dev/mapper/grt-persistence-setup
 
@@ -75,11 +138,17 @@ mount /dev/mapper/grt-persistence-setup "$MNT"
 # Only the home directory persists. Not /etc, not /var: a persistent system
 # configuration is a persistent place for something to hide, and re-applying the
 # hardening from the ISO on every boot is the point of a live system.
-# /home/grt, not /home/user: live-config.username=grt on the kernel command line
-# decides this, and a persistence.conf that names the wrong home mounts nothing
-# while appearing to work.
+# /home, not /home/grt.
+#
+# A union mount needs a lower layer, and the lower layer comes from the
+# read-only image. /home/grt does not exist there: live-config creates the
+# account during boot, long after the initramfs has tried to build the overlay.
+# Naming it produced "overlay needs at least one lower filesystem" and dropped
+# the machine into an initramfs shell — every boot, as soon as a persistence
+# volume existed. /home does exist in the image, and persisting it covers the
+# account whatever it is called.
 cat > "$MNT/persistence.conf" <<'EOF'
-/home/grt union
+/home union
 EOF
 
 umount "$MNT"
@@ -93,6 +162,6 @@ Done.
 To use it, pick "Start with encrypted persistence" at the boot menu. The default
 entry ignores this volume entirely, so booting normally still leaves no trace.
 
-Only /home/grt persists. System configuration is rebuilt from the ISO on every
+Only /home persists. System configuration is rebuilt from the ISO on every
 boot, which is why the hardening cannot be worn away by something that got in.
 EOF
