@@ -26,7 +26,49 @@ pub struct Outcome {
 pub enum Status {
     Planned,
     Succeeded,
+    /// Installed, but the AppArmor profile it ships is not confining it.
+    ///
+    /// Not a failure: the program is there and works. It is reported because
+    /// the alternative is believing a module is confined when it is not, and
+    /// that belief is worth less than no belief at all.
+    SucceededUnconfined { profile: String, reason: String },
     Failed { code: Option<i32>, output: String },
+}
+
+/// Is `profile` loaded into the kernel in enforce mode?
+///
+/// Reads the kernel's own list rather than asking a tool. aa-status has changed
+/// its flags between AppArmor 3 and 4 and reports "apparmor not present" with
+/// exit code 0, so neither its output nor its exit status can be relied on.
+fn profile_enforcing(profile: &str) -> Option<bool> {
+    let text = std::fs::read_to_string("/sys/kernel/security/apparmor/profiles").ok()?;
+    Some(
+        text.lines()
+            .any(|l| l.starts_with(profile) && l.contains("(enforce)")),
+    )
+}
+
+/// The GRT packages ship /etc/apparmor.d/usr.bin.<name>. If one is installed
+/// and its profile is not enforcing, the confinement the release promises is
+/// not in effect on this machine.
+fn confinement_state(package: &str) -> Option<(String, String)> {
+    let path = format!("/etc/apparmor.d/usr.bin.{package}");
+    if !std::path::Path::new(&path).exists() {
+        // No profile shipped: nothing was promised, nothing to check.
+        return None;
+    }
+    match profile_enforcing(package) {
+        Some(true) => None,
+        Some(false) => Some((
+            package.to_string(),
+            "the profile is installed but not enforcing; run: apparmor_parser -r ".to_string()
+                + &path,
+        )),
+        None => Some((
+            package.to_string(),
+            "AppArmor is not active in this kernel, so the profile does nothing".to_string(),
+        )),
+    }
 }
 
 /// Runs the actions in order, stopping at the first failure.
@@ -64,7 +106,13 @@ pub fn run(actions: &[Action], mode: Mode) -> Vec<Outcome> {
         };
 
         let status = match result {
-            Ok(out) if out.status.success() => Status::Succeeded,
+            Ok(out) if out.status.success() => match action {
+                Action::AptInstall { package_name } => match confinement_state(package_name) {
+                    Some((profile, reason)) => Status::SucceededUnconfined { profile, reason },
+                    None => Status::Succeeded,
+                },
+                _ => Status::Succeeded,
+            },
             Ok(out) => Status::Failed {
                 code: out.status.code(),
                 // stderr, not stdout: apt says what went wrong there, and a
@@ -77,6 +125,8 @@ pub fn run(actions: &[Action], mode: Mode) -> Vec<Outcome> {
             },
         };
 
+        // Unconfined is not failure: the module is installed and usable, and
+        // stopping here would be worse than saying so and carrying on.
         let failed = matches!(status, Status::Failed { .. });
         outcomes.push(Outcome {
             action: action.clone(),

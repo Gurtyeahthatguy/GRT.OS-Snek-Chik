@@ -162,6 +162,13 @@ fn main() -> std::process::ExitCode {
     for o in &outcomes {
         match &o.status {
             Status::Succeeded => println!("  ok      {}", o.action.command()),
+            Status::SucceededUnconfined { profile, reason } => {
+                println!("  ok      {}", o.action.command());
+                // Said plainly rather than buried: believing a module is
+                // confined when it is not is worth less than knowing it is not.
+                println!("  NOTE    {profile} is installed but not confined");
+                println!("          {reason}");
+            }
             Status::Planned => println!("  planned {}", o.action.command()),
             Status::Failed { code, output } => {
                 failed = true;
