@@ -49,7 +49,9 @@ fi
 mkdir -p "$BUILD/config"
 
 cp -a "$ROOT/common/auto" "$BUILD/auto"
-for d in package-lists includes.chroot hooks; do
+# rootfs/ holds the squashfs exclude list, which is the only hook-proof place
+# to drop a file: see common/rootfs/excludes for what that means and why.
+for d in package-lists includes.chroot hooks rootfs; do
 	if [ -d "$ROOT/common/$d" ]; then
 		cp -a "$ROOT/common/$d" "$BUILD/config/$d"
 	fi

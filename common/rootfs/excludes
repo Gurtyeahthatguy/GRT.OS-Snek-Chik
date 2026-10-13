@@ -1,0 +1,14 @@
+# Paths mksquashfs leaves out of the image, relative to the chroot.
+#
+# live-build passes this file as `mksquashfs -wildcards -ef`, which is the only
+# point late enough to matter. A hook cannot do this job: the hardening hook
+# deleted /var/cache/apt/*.bin and the file was back two minutes later, written
+# by live-build's own apt-get update when it restores the archive sources at
+# the end of the chroot stage. Measured in the chroot of a finished build —
+# the last hook's own artefacts are dated 23:48:54 and pkgcache.bin 23:50:58.
+#
+# apt's binary caches are derived from the package lists, are machine-local,
+# and carry a timestamp. They were the last thing standing between two builds
+# of one commit and the same bytes: everything else in 42,903 entries matched.
+# apt rebuilds them the next time it needs them.
+var/cache/apt/*.bin

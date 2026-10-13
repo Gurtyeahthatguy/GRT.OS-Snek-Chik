@@ -127,11 +127,12 @@ if command -v apparmor_parser >/dev/null 2>&1; then
 	rm -rf /var/cache/apparmor
 fi
 
-# apt's binary caches are derived, machine-local and timestamped, which is three
-# reasons not to be in an image and one reason the image could not be rebuilt
-# byte for byte: pkgcache.bin differed between two builds of the same commit.
-# apt rebuilds them when it next needs them.
-rm -f /var/cache/apt/*.bin
+# apt's binary caches are not deleted here, and the attempt is worth recording:
+# this hook did delete them, and they were back two minutes later. live-build
+# restores the archive sources at the end of the chroot stage and runs apt-get
+# update, which rewrites them, after every hook has run. They are left out of
+# the image by common/rootfs/excludes instead, which mksquashfs applies when it
+# packs the filesystem — late enough that nothing can put them back.
 
 # The live user's home is the only writable place that matters. 0700 so a second
 # account, or a service running as another uid, cannot read it.
