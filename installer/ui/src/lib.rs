@@ -15,6 +15,7 @@
 use grt_installer_core::answer::Secret;
 use grt_installer_core::disk::{self, Disk};
 use grt_installer_core::execute::Mode;
+use grt_installer_core::firewall::{self, Choices, Dns, Profile, Vpn};
 use grt_installer_core::install::{self, Credentials, Outcome};
 use grt_installer_core::manifest::{Manifest, State};
 use grt_installer_core::target::{self, Layout};
@@ -50,8 +51,12 @@ pub struct Options {
     pub page: Option<String>,
 }
 
-#[derive(Default)]
 struct Setup {
+    dns: Dns,
+    vpn_name: String,
+    vpn_endpoint: String,
+    vpn_port: String,
+    virustotal: bool,
     disk: Option<usize>,
     encrypt: bool,
     discard: bool,
@@ -62,6 +67,58 @@ struct Setup {
     password: String,
     password_again: String,
     chosen: BTreeSet<String>,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            // The system default is what the machine does already, and the page
+            // says what it costs rather than choosing for the person.
+            dns: Dns::SystemDefault,
+            vpn_name: String::new(),
+            vpn_endpoint: String::new(),
+            vpn_port: "51820".into(),
+            virustotal: false,
+            disk: None,
+            encrypt: false,
+            discard: false,
+            passphrase: String::new(),
+            passphrase_again: String::new(),
+            username: String::new(),
+            hostname: String::new(),
+            password: String::new(),
+            password_again: String::new(),
+            chosen: BTreeSet::new(),
+        }
+    }
+}
+
+impl Setup {
+    /// The choices as the rule generator wants them.
+    fn choices(&self, profile: Profile) -> Choices {
+        let endpoint = self.vpn_endpoint.trim();
+        Choices {
+            profile,
+            dns: self.dns.clone(),
+            vpn: if endpoint.is_empty() {
+                Vpn::None
+            } else {
+                Vpn::Provider {
+                    name: if self.vpn_name.trim().is_empty() {
+                        "VPN".to_string()
+                    } else {
+                        self.vpn_name.trim().to_string()
+                    },
+                    endpoint: endpoint.to_string(),
+                    // An unparseable port is WireGuard's, which is what almost
+                    // every provider uses, rather than a refusal in a field
+                    // somebody left half-typed.
+                    port: self.vpn_port.trim().parse().unwrap_or(51820),
+                }
+            },
+            virustotal: self.virustotal,
+        }
+    }
 }
 
 pub struct Wizard {
@@ -131,6 +188,19 @@ fn css() {
     }
 }
 
+/// The branding's profile name as the rule generator spells it.
+fn fw_profile(profile: &str) -> Profile {
+    if profile == "chik" {
+        Profile::Chik
+    } else {
+        Profile::Snek
+    }
+}
+
+/// Where an exception file goes. The base ruleset includes this directory, so
+/// a file appearing here is a rule the next reload will apply.
+const NFT_DIR: &str = "/etc/nftables.d";
+
 fn heading(text: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.set_xalign(0.0);
@@ -191,6 +261,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
 
     stack.add_named(&welcome_page(&w), Some("welcome"));
     stack.add_named(&software_page(&w, setup.clone()), Some("software"));
+    stack.add_named(&firewall_page(&w, setup.clone()), Some("firewall"));
     stack.add_named(&target_page(&w, setup.clone()), Some("target"));
     stack.add_named(&account_page(setup.clone()), Some("account"));
     stack.add_named(&summary_page(&w, setup.clone(), &stack), Some("summary"));
@@ -211,7 +282,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     nav.append(&back);
     nav.append(&next);
 
-    let order = ["welcome", "software", "target", "account", "summary", "run"];
+    let order = ["welcome", "software", "firewall", "target", "account", "summary", "run"];
     let move_by = {
         let stack = stack.clone();
         move |delta: i32| {
@@ -381,6 +452,100 @@ fn software_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
             .child(&list)
             .build(),
     );
+    p
+}
+
+fn firewall_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
+    let p = page();
+    p.append(&heading("Where this machine may talk"));
+    p.append(&body(
+        "Both directions are refused by default, and every exception is a file of \
+         its own. These choices write those files; until they do, the image has \
+         only the base one.",
+    ));
+
+    p.append(&body("Name resolution"));
+    let options: Vec<(Dns, &str)> = vec![
+        (Dns::SystemDefault, "System default (DHCP) — plaintext on port 53, readable by the network you are on"),
+        (Dns::Quad9, "Quad9 — 9.9.9.9, filters known-malicious names"),
+        (Dns::Cloudflare, "Cloudflare — 1.1.1.1"),
+        (Dns::Mullvad, "Mullvad — 194.242.2.2"),
+    ];
+    let mut first: Option<gtk::CheckButton> = None;
+    for (value, label) in options {
+        let b = gtk::CheckButton::with_label(label);
+        match &first {
+            None => first = Some(b.clone()),
+            Some(f) => b.set_group(Some(f)),
+        }
+        if value == Dns::SystemDefault {
+            b.set_active(true);
+        }
+        let setup = setup.clone();
+        let value = value.clone();
+        b.connect_toggled(move |c| {
+            if c.is_active() {
+                setup.borrow_mut().dns = value.clone();
+            }
+        });
+        p.append(&b);
+    }
+
+    p.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    p.append(&body("VPN. Leave the endpoint empty for none."));
+    let grid = gtk::Grid::builder().row_spacing(6).column_spacing(10).build();
+    let name = gtk::Entry::builder().placeholder_text("Provider name").build();
+    let endpoint = gtk::Entry::builder()
+        .placeholder_text("Endpoint host or address")
+        .hexpand(true)
+        .build();
+    let port = gtk::Entry::builder().text("51820").max_width_chars(6).build();
+    grid.attach(&name, 0, 0, 1, 1);
+    grid.attach(&endpoint, 1, 0, 1, 1);
+    grid.attach(&port, 2, 0, 1, 1);
+    p.append(&grid);
+
+    if firewall::kill_switch_required(fw_profile(w.branding.profile)) {
+        let k = body(
+            "A kill switch comes with it and cannot be turned off here: if the \
+             tunnel is down, nothing leaves at all. A VPN that leaks quietly when \
+             it drops is worse than no VPN, because you would believe you were \
+             covered.",
+        );
+        k.add_css_class("grt-warn");
+        p.append(&k);
+    }
+
+    p.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    let vt = gtk::CheckButton::with_label(
+        "Let GRT Sentry look hashes up at VirusTotal (sends a hash of each unknown file)",
+    );
+    p.append(&vt);
+    p.append(&body(
+        "Off unless you turn it on, and it only matters if you install Sentry. \
+         Everything else Sentry does — hashing, the process and socket monitor, \
+         offline GeoIP — needs no network at all.",
+    ));
+
+    {
+        let setup = setup.clone();
+        let (n, e, pt, v) = (name.clone(), endpoint.clone(), port.clone(), vt.clone());
+        let update = move || {
+            let mut s = setup.borrow_mut();
+            s.vpn_name = n.text().to_string();
+            s.vpn_endpoint = e.text().to_string();
+            s.vpn_port = pt.text().to_string();
+            s.virustotal = v.is_active();
+        };
+        let u1 = update.clone();
+        name.connect_changed(move |_| u1());
+        let u2 = update.clone();
+        endpoint.connect_changed(move |_| u2());
+        let u3 = update.clone();
+        port.connect_changed(move |_| u3());
+        let u4 = update.clone();
+        vt.connect_toggled(move |_| u4());
+    }
     p
 }
 
@@ -741,6 +906,48 @@ fn run_page(
         button.set_sensitive(false);
         let mode = if dry.is_active() { Mode::DryRun } else { Mode::Execute };
         let s = setup.borrow();
+
+        // The firewall first, and before the disk deliberately: the copy to the
+        // new system is an rsync of /, so rules written now are the rules the
+        // installed system wakes up with. Written after it, they would exist
+        // only on the live session, which ends at the next reboot.
+        append_and_draw(&log, "— firewall —");
+        let files = firewall::generate(&s.choices(fw_profile(profile)));
+        for file in &files {
+            let path = format!("{NFT_DIR}/{}", file.name);
+            match mode {
+                Mode::DryRun => {
+                    append_and_draw(&log, &format!("would write {path}"));
+                    for line in file.body.lines().filter(|l| !l.trim_start().starts_with('#')) {
+                        if !line.trim().is_empty() {
+                            append_and_draw(&log, &format!("             {line}"));
+                        }
+                    }
+                }
+                Mode::Execute => match std::fs::write(&path, &file.body) {
+                    Ok(()) => append_and_draw(&log, &format!("ok         wrote {path}")),
+                    Err(e) => append_and_draw(&log, &format!("FAILED     {path}: {e}")),
+                },
+            }
+        }
+        if mode == Mode::Execute {
+            // Reloading is the whole point: a file in that directory changes
+            // nothing until the ruleset is read again.
+            match std::process::Command::new("nft")
+                .args(["-f", "/etc/nftables.conf"])
+                .output()
+            {
+                Ok(o) if o.status.success() => append_and_draw(&log, "ok         nft -f /etc/nftables.conf"),
+                Ok(o) => append_and_draw(
+                    &log,
+                    &format!(
+                        "FAILED     nft -f /etc/nftables.conf\n           {}",
+                        String::from_utf8_lossy(&o.stderr).trim()
+                    ),
+                ),
+                Err(e) => append_and_draw(&log, &format!("FAILED     nft: {e}")),
+            }
+        }
 
         let chosen: Vec<_> = manifest
             .for_profile(profile)
