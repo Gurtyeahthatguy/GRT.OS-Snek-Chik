@@ -123,7 +123,9 @@ can still install GRT Read, because nothing has to be fetched.
 | GRT Dates | Calendar and tasks | available |
 | GRT Grid | Spreadsheets | available |
 | GRT Tables | Databases | available |
-| GRT Assistant | Local offline AI | **not ready** — no release yet |
+
+All eight are available: GRT.Office 0.1.1 publishes a `.deb` for each, and each one is in the
+pool on the medium. GRT Bible and GRT Sentry are separate categories, below.
 
 **What choosing any of them costs, stated on the page.** The first module pulls WebKitGTK and
 18 other packages from the pool, about 167 MB installed for all eight. That is a browser engine
@@ -139,27 +141,44 @@ Red alone is not enough: roughly 8% of men cannot reliably distinguish it. Every
 row carries **all three** of a red label, the word `not ready`, and a disabled checkbox — so
 the state survives colour-blindness, a monochrome screen, and a screen reader.
 
-The state comes from a manifest field, not from hardcoded UI. When GRT Grid ships, one line in
-`installer/manifests/software.yaml` turns it green — no installer release required:
+The state comes from a manifest field, not from hardcoded UI, so a module that ships later needs
+one line changed and no installer release:
 
 ```yaml
-- id: grt-grid
-  name: GRT Grid
-  category: office
+- id: grt-example
+  name: GRT Example
   state: not_ready        # available | not_ready
-  package: grt-grid_*.deb
+  package: grt-example-*.deb
 ```
 
+Nothing is `not_ready` today — every module in the manifest has a release and a `.deb`. The
+machinery stays because the next program will arrive before its release does.
+
 The rule that keeps this honest: **a module is `available` only when its `.deb` is actually in
-`config/packages.chroot/`.** A build hook fails the build if the manifest claims `available`
-for a package that is not there. The installer can never offer something the ISO does not
-carry.
+the pool staged on the medium**, `includes.chroot/usr/share/grt/pool`. `scripts/check-manifest.sh`
+fails the build if the manifest claims `available` for a package that is not there, so the
+installer can never offer something the ISO does not carry.
+
+### Reading — GRT Bible
+
+| Option | Note shown to user |
+|---|---|
+| GRT Bible | Bible reader, 73-book Catholic canon, public domain texts. Reading, search, notes and highlights need no network. About 74 MB |
+| None | — |
+
+It is its own category rather than an office module because it is its own repository and its own
+release, and because someone who wants a Bible reader does not necessarily want a spreadsheet.
+
+**It needs no firewall exception.** Nothing in reading, searching, annotating or highlighting
+touches the network; the only outbound link is a video reference, which opens in the browser and
+is therefore the browser's exception, not Bible's. Its AppArmor profile denies sockets outright,
+so this is enforced rather than promised.
 
 ### Antivirus — GRT Sentry
 
 | Option | Note shown to user |
 |---|---|
-| GRT Sentry | On-demand scanner. Nothing runs unless asked: no resident scanner, no polling. **Not yet available: no release has published a .deb** |
+| GRT Sentry | On-demand scanner. Nothing runs unless asked: no resident scanner, no polling |
 | None | The firewall and AppArmor are the primary defences on both systems |
 
 Sentry is offered on Snek and Chik alike, and it fits both: it is on-demand by design, its

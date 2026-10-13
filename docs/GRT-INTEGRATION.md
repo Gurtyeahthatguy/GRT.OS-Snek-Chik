@@ -1,7 +1,9 @@
 # GRT suite and product-line integration
 
-The suite ships preinstalled as AppImages on both systems — no custom repository, no packaging
-maintenance, no signing infrastructure.
+The suite ships as Debian packages in a flat apt repository on the medium itself. No custom
+repository to host, no signing infrastructure, and nothing installed until someone asks for it.
+
+Ten programs, all at 0.1.1, all published as releases of their own repositories:
 
 | Module | Purpose | State | Snek | Chik |
 |---|---|---|---|---|
@@ -9,10 +11,11 @@ maintenance, no signing infrastructure.
 | GRT Graphs | Diagrams and node graphs | available | optional | optional |
 | GRT Slides | Presentations | available | optional | optional |
 | GRT Paper | Word processing | available | optional | optional |
-| GRT Notes / Dates | Notes and calendar | **not ready** | — | — |
-| GRT Grid | Spreadsheets | **not ready** | — | — |
-| GRT Tables | Database | **not ready** | — | — |
-| GRT Assistant | Local offline AI | available | optional download | optional download |
+| GRT Notes | Notes and notebooks | available | optional | optional |
+| GRT Dates | Calendar and tasks | available | optional | optional |
+| GRT Grid | Spreadsheets | available | optional | optional |
+| GRT Tables | Databases | available | optional | optional |
+| **GRT Bible** | Offline reading and study of the texts | available | optional | optional |
 | **GRT Sentry** | On-demand antivirus and system monitor | available | optional | optional |
 
 Nothing here is "preinstalled". **Every application is an individual choice in the installer**,
@@ -30,10 +33,11 @@ files and turned into a flat apt repository on the medium at `/usr/share/grt/poo
 with every Debian package they depend on. The system therefore ships with no GRT program
 installed and can still install any of them later, offline, behind a default-deny firewall.
 
-GRT Assistant stays out of both base ISOs: a quantized 8B model is roughly 5 GB and would
-dominate the image. The installer offers to fetch it; on Chik the fetch happens once and the
-model then runs with no network access at all, which is the whole point of a local assistant on
-a hardened system.
+GRT Assistant is **not part of these systems**, and the installer does not mention it. It does
+not exist yet: there is no release, so there would be nothing to install and nothing to
+confine. When it ships it will be a post-install download rather than an ISO package — a
+quantized 8B model is roughly 5 GB and would dominate the image — and it will be added here
+then, not before.
 
 ## Why the suite fits
 

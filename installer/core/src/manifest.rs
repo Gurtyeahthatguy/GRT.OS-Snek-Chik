@@ -57,8 +57,6 @@ pub struct Manifest {
     pub reading: Vec<Entry>,
     #[serde(default)]
     pub gaming: Vec<Entry>,
-    #[serde(default)]
-    pub assistant: Vec<Entry>,
 }
 
 #[derive(Debug)]
@@ -95,7 +93,6 @@ impl Manifest {
             .chain(&self.reading)
             .chain(&self.antivirus)
             .chain(&self.gaming)
-            .chain(&self.assistant)
     }
 
     /// The entries one operating system's installer shows. Snek's installer

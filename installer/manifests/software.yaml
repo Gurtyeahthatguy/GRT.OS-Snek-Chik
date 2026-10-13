@@ -126,10 +126,6 @@ gaming:
     profile: snek
     flatpak: com.github.tchx84.Flatseal
 
-assistant:
-  - id: grt-assistant
-    name: GRT Assistant
-    note: Local offline AI. ~5 GB, downloaded after install, then runs with no network.
-    state: not_ready
-    # Not in the v0.1.0 release either. It was always a post-install download
-    # rather than an ISO package, but it cannot be offered until it exists.
+# There is no assistant category. GRT Assistant has no release, so there is
+# nothing to install, nothing to confine and nothing to checksum, and a page
+# offering it would be a page offering a plan. It returns here when it exists.

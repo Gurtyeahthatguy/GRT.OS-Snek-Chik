@@ -91,9 +91,10 @@ choice, it makes sure the choice is informed.
 Identical to Snek — see [GRT-INTEGRATION.md](../docs/GRT-INTEGRATION.md). Two differences:
 
 - Metadata stripping cannot be disabled through the GUI
-- GRT Assistant is the recommended path to an AI assistant precisely because it is local: the
-  model is fetched once and then runs with no network access, so it is the only assistant
-  compatible with a default-deny outbound firewall
+- No AI assistant is offered, because none exists yet that would run locally. When one does, a
+  local model is the only kind compatible with a default-deny outbound firewall: fetched once,
+  then no network at all. A hosted assistant would mean sending the documents off the machine,
+  which is the one thing Chik exists to prevent
 
 ## What Chik is realistically for
 
