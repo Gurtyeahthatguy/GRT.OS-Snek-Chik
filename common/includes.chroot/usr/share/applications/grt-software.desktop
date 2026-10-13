@@ -1,8 +1,16 @@
 [Desktop Entry]
 Type=Application
 Name=GRT Software
-Comment=Choose which GRT programs to install. Works offline.
-Exec=xfce4-terminal --title="GRT software" --command="pkexec /usr/bin/grt-software"
+Comment=Choose which GRT programs to install, and install this system to a disk. Works offline.
+# pkexec env, not plain pkexec: pkexec clears the environment, and a GTK program
+# with no DISPLAY and no XAUTHORITY does not open a window — it exits, and the
+# menu entry looks like it does nothing at all.
+#
+# GSK_RENDERER=cairo because this runs on whatever hardware it was booted on,
+# including a virtual machine with no GPU, where GTK 4's GL renderer fails. An
+# installer has no frames per second to lose and a window that does not appear
+# is the only failure that matters here.
+Exec=sh -c 'pkexec env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" GSK_RENDERER=cairo /usr/bin/grt-software --gui'
 Icon=system-software-install
 Terminal=false
 Categories=System;PackageManager;

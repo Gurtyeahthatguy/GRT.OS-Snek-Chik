@@ -53,3 +53,9 @@ efibootmgr
 # /usr/bin:/sbin:/bin, using gzip" on every build, and a warning that is always
 # there is a warning nobody reads when it changes.
 zstd
+
+# The installer is GTK 4 and this image's desktop is GTK 3, so the toolkit it
+# needs is not here by accident: libgtk-3-0t64 was in the built image and
+# libgtk-4-1 was not. A GTK 4 binary on a system with only GTK 3 does not start
+# at all, and says so in a way nobody sees — the menu entry simply does nothing.
+libgtk-4-1

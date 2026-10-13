@@ -146,6 +146,18 @@ echo "installer and software pool"
 # one because a package list is a request and this is the result: five of these
 # were missing from an image whose list asked for none of them, and the first
 # anyone would have known about it is a half-finished partition table.
+# And the libraries it is linked against, which is the same question asked of
+# the other half of the problem: the installer is GTK 4 while this desktop is
+# GTK 3, so libgtk-4-1 is in the image on purpose and nothing else would have
+# noticed it missing. A GTK 4 binary without it does not start and does not say
+# why where anyone looks.
+missing=$(ldd /usr/bin/grt-software 2>/dev/null | grep "not found" | awk '{print $1}' | tr '\n' ' ')
+if [ -z "$missing" ]; then
+	ok "installer libraries all resolve"
+else
+	bad "installer libraries" "not found: $missing"
+fi
+
 for tool in wipefs sgdisk blockdev mkfs.vfat mkfs.ext4 cryptsetup rsync \
             grub-install update-initramfs efibootmgr chpasswd useradd chroot; do
 	if command -v "$tool" >/dev/null 2>&1; then
