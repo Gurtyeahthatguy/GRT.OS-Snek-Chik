@@ -6,6 +6,11 @@
 //! text one later; what is underneath — the manifest, the plan, the execution,
 //! and the record of what was chosen — is the same either way.
 //!
+//! There are two front ends. The window is the one people see, and the text
+//! one stays: an installer that only works with a display is an installer that
+//! cannot be driven over a serial console or from a script, and both of those
+//! are how this gets tested.
+//!
 //! The system boots with no GRT programs. This asks which ones are wanted, and
 //! can be run again at any time from the menu. Everything it installs comes
 //! from the pool on the medium, so it works offline behind a default-deny
@@ -16,6 +21,8 @@ use grt_installer_core::{
     manifest::{Entry, Manifest},
     plan, MANIFEST_PATH,
 };
+use grt_installer_core::{disk, target};
+use grt_installer_ui::{Branding, Options, Wizard};
 use std::io::{BufRead, Write};
 
 const PROFILE: &str = "snek";
@@ -47,10 +54,51 @@ fn record_selection(chosen: &[&Entry]) {
     }
 }
 
+/// The window. Every refusal and every command in it comes from the core, which
+/// is where the tests are; this only says which operating system is asking.
+fn window(manifest: Manifest, options: Options) -> std::process::ExitCode {
+    let wizard = Wizard::new(
+        "org.grt.installer.snek",
+        Branding {
+            os_name: OS_NAME,
+            profile: PROFILE,
+            encrypt_by_default: false,
+            offer_discard: true,
+        },
+        manifest,
+        target::live_cmdline(),
+        disk::probe(),
+    );
+    if wizard.run(options) == 0 {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    }
+}
+
 fn main() -> std::process::ExitCode {
-    let path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| MANIFEST_PATH.to_string());
+    let mut path = MANIFEST_PATH.to_string();
+    let mut text = false;
+    let mut gui = false;
+    let mut screenshot = None;
+    let mut page = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            // --text is for a serial console or a script; --gui forces the
+            // window even where there is no display, which is how a missing
+            // libgtk-4 shows itself as an error instead of a silent fallback.
+            "--text" => text = true,
+            "--gui" => gui = true,
+            "--screenshot" => screenshot = args.next(),
+            "--page" => page = args.next(),
+            "--help" | "-h" => {
+                println!("usage: grt-software [--text|--gui] [--screenshot FILE [--page NAME]] [MANIFEST]");
+                return std::process::ExitCode::SUCCESS;
+            }
+            other => path = other.to_string(),
+        }
+    }
 
     let manifest = match Manifest::load(std::path::Path::new(&path)) {
         Ok(m) => m,
@@ -59,6 +107,12 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+
+    let has_display =
+        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
+    if screenshot.is_some() || gui || (has_display && !text) {
+        return window(manifest, Options { screenshot, page });
+    }
 
     let entries: Vec<&Entry> = manifest.for_profile(PROFILE).collect();
 

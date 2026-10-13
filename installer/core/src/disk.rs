@@ -115,9 +115,7 @@ impl std::fmt::Display for Refusal {
                 f,
                 "{path} is the medium this system booted from and cannot be installed onto"
             ),
-            Refusal::InUse { path, at } => {
-                write!(f, "{path} has a partition mounted at {at}")
-            }
+            Refusal::InUse { path, at } => write!(f, "{path} is mounted at {at}"),
             Refusal::ReadOnly { path } => write!(f, "{path} is read-only"),
             Refusal::TooSmall { path, size_bytes } => write!(
                 f,
@@ -140,6 +138,21 @@ pub const LSBLK: &[&str] = &[
     "--output",
     "PATH,NAME,MODEL,SIZE,RM,RO,TYPE,MOUNTPOINT,FSTYPE,PARTTYPENAME",
 ];
+
+/// Runs lsblk and parses it.
+///
+/// An empty list on failure rather than an error: every caller's next move is
+/// to say "no disk here can be installed onto", and a disk list is not a thing
+/// worth a second error path. What it must never do is guess.
+pub fn probe() -> Vec<Disk> {
+    let Ok(out) = std::process::Command::new(LSBLK[0]).args(&LSBLK[1..]).output() else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    parse(&String::from_utf8_lossy(out.stdout.as_slice())).unwrap_or_default()
+}
 
 /// Reads `lsblk --json` output into whole disks.
 ///

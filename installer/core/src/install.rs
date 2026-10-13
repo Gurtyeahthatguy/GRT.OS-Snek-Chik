@@ -80,50 +80,67 @@ pub fn run(
     mode: Mode,
 ) -> Result<Vec<Outcome>, Error> {
     // Checked before the first command rather than when the step is reached.
-    for s in steps {
-        if s.feed() == Feed::Passphrase && creds.passphrase.is_none() {
-            return Err(Error::MissingSecret(Feed::Passphrase));
-        }
-    }
+    credentials_complete(steps, creds)?;
 
     let mut out = Vec::new();
     let mut stopped = false;
 
     for step in steps {
-        let line = step.line();
         if stopped {
-            out.push(Outcome::NotReached(line));
+            out.push(Outcome::NotReached(step.line()));
             continue;
         }
-        if mode == Mode::DryRun {
-            out.push(Outcome::Planned(line));
-            continue;
-        }
-
-        let result = match step {
-            Step::Run { command, .. } => shell(command, feed_value(step.feed(), creds)),
-            Step::Chroot { command, .. } => {
-                shell(&format!("chroot {MOUNT} /bin/sh -c {}", quote(command)), None)
-            }
-            Step::Write { path, body, mode: perm, .. } => {
-                write_file(path, &resolve(body, layout, mode), *perm)
-            }
-        };
-
-        match result {
-            Ok(()) => out.push(Outcome::Done(line)),
-            Err(e) => {
-                stopped = true;
-                out.push(Outcome::Failed {
-                    line,
-                    code: e.code,
-                    output: e.output,
-                });
-            }
-        }
+        let outcome = step_once(step, layout, creds, mode);
+        stopped = matches!(outcome, Outcome::Failed { .. });
+        out.push(outcome);
     }
 
     Ok(out)
+}
+
+/// One step, so a user interface can show each result as it happens instead of
+/// a wall of them at the end.
+///
+/// `run` is this in a loop. The loop is what knows to stop, because a step
+/// cannot know what came before it.
+pub fn step_once(step: &Step, layout: &Layout, creds: &Credentials, mode: Mode) -> Outcome {
+    let line = step.line();
+    if mode == Mode::DryRun {
+        return Outcome::Planned(line);
+    }
+
+    let result = match step {
+        Step::Run { command, .. } => shell(command, feed_value(step.feed(), creds)),
+        Step::Chroot { command, .. } => {
+            shell(&format!("chroot {MOUNT} /bin/sh -c {}", quote(command)), None)
+        }
+        Step::Write { path, body, mode: perm, .. } => {
+            write_file(path, &resolve(body, layout, mode), *perm)
+        }
+    };
+
+    match result {
+        Ok(()) => Outcome::Done(line),
+        Err(e) => Outcome::Failed {
+            line,
+            code: e.code,
+            output: e.output,
+        },
+    }
+}
+
+/// Is every secret a plan needs actually there?
+///
+/// Called by `run` before the first step, and worth calling from a user
+/// interface before it shows a confirm button: the first step is wipefs, and a
+/// missing credential discovered at step six is discovered too late.
+pub fn credentials_complete(steps: &[Step], creds: &Credentials) -> Result<(), Error> {
+    for s in steps {
+        if s.feed() == Feed::Passphrase && creds.passphrase.is_none() {
+            return Err(Error::MissingSecret(Feed::Passphrase));
+        }
+    }
+    Ok(())
 }
 
 struct Failure {

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [workspace]
 resolver = "2"
-members = ["core", "snek", "chik"]
+members = ["core", "ui", "snek", "chik"]
 
 # Two installers, one per operating system: grt-installer-snek ships only in the
 # Snek ISO and grt-installer-chik only in Chik's. They do not share pages, do not
@@ -19,5 +19,6 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 grt-installer-core = { path = "core" }
+grt-installer-ui = { path = "ui" }
 serde = { version = "1", features = ["derive"] }
 serde_yaml = "0.9"

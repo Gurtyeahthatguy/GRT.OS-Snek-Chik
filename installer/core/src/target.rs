@@ -254,6 +254,18 @@ pub fn installed_cmdline(live: &str) -> String {
         .join(" ")
 }
 
+/// The command line of the running system.
+///
+/// Read from /proc/cmdline rather than reconstructed from the profile, because
+/// what matters is what this kernel was actually booted with — including
+/// anything the person typed at the boot menu.
+pub fn live_cmdline() -> String {
+    std::fs::read_to_string("/proc/cmdline")
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
 /// Everything that will be done, in order.
 pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
     let refusals = disk::refusals(target);
