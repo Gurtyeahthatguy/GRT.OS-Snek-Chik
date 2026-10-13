@@ -35,6 +35,18 @@ case "$profile" in
 	*)    echo "E: cannot read the profile from ../chroot/etc/grt-os/profile" >&2; exit 1 ;;
 esac
 sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" "$grub_cfg"
+
+# The menu's own colours. Yellow on black, after the flag on the desktop, so
+# the first screen and the first desktop belong to the same thing. Written
+# before the menu entries so GRUB has them when it draws.
+{
+	echo "set menu_color_normal=yellow/black"
+	echo "set menu_color_highlight=black/yellow"
+	echo "set color_normal=yellow/black"
+} > "$grub_cfg.colours"
+cat "$grub_cfg" >> "$grub_cfg.colours"
+mv "$grub_cfg.colours" "$grub_cfg"
+echo "I: boot menu colours set"
 [ -f isolinux/live.cfg ] && sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" isolinux/live.cfg
 echo "I: boot menu renamed to ${osname}"
 

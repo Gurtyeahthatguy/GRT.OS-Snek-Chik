@@ -134,6 +134,21 @@ mkdir -p "$POOL_DIR"
 	[ "${GRT_SKIP_MANIFEST:-0}" = "1" ] || exit 1
 }
 
+# ---- reproducibility -------------------------------------------------------
+# SOURCE_DATE_EPOCH is the commit's own timestamp, so two builds of the same
+# commit see the same "now" and stamp the same times into the squashfs, the
+# ISO and anything else that reaches for the clock.
+#
+# docs/ARCHITECTURE.md has promised reproducible builds since the first week.
+# Until now that was untrue in the dullest possible way: the image recorded
+# when it was made, so the same source produced a different ISO every time and
+# nobody could check a published image against it.
+if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
+	SOURCE_DATE_EPOCH="$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)"
+fi
+export SOURCE_DATE_EPOCH
+echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH ($(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%M:%S UTC'))"
+
 # shellcheck source=/dev/null
 . "$ROOT/profiles/$PROFILE/profile.env"
 
@@ -159,6 +174,7 @@ done
 	-e GRT_PROFILE="$PROFILE" \
 	-e GRT_ARCHIVE_AREAS="$GRT_ARCHIVE_AREAS" \
 	-e GRT_BOOTAPPEND_EXTRA="${GRT_BOOTAPPEND_EXTRA:-}" \
+	-e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
 	"$IMAGE" \
 	bash -c 'set -e; cd /build; lb clean --purge >/dev/null 2>&1 || true; lb config; lb build'
 

@@ -13,6 +13,12 @@ case "${GRT_PROFILE}" in
 	*)    echo "unknown profile: ${GRT_PROFILE}" >&2; exit 1 ;;
 esac
 
+# `splash` is not here. It asks for a graphical boot splash, and nothing in
+# these images implements one: plymouth is not installed, and installing a whole
+# boot-splash stack is not the minimal branding this project asked for. A word
+# on the command line that does nothing is a small lie, and the command line is
+# the one place where that matters most.
+
 # Kernel parameters shared by both systems. Chik appends more; see
 # profiles/chik/profile.env and docs/ARCHITECTURE.md.
 #
@@ -47,6 +53,7 @@ lb config noauto \
 	--firmware-binary true \
 	--firmware-chroot true \
 	--memtest none \
+	--source false \
 	--apt-indices false \
 	--apt-recommends false \
 	--updates true \
@@ -55,7 +62,7 @@ lb config noauto \
 	--iso-application "${GRT_NAME}" \
 	--iso-publisher "GRT; https://github.com/grt; -" \
 	--iso-volume "${GRT_NAME}" \
-	--bootappend-live "boot=live components quiet splash ${GRT_BOOTAPPEND}" \
+	--bootappend-live "boot=live components quiet ${GRT_BOOTAPPEND}" \
 	"${@}"
 
 # Recommends are off. The package lists already claimed this in their comments
