@@ -42,6 +42,20 @@ fi
 
 keep="$ROOT/out/repro-$PROFILE-first.iso"
 
+# The guard above runs once, and the second build happens half an hour later.
+# Anything edited in between lands in it, which is exactly how the first run of
+# this script came to compare two different trees. So the state is recorded
+# now and checked again before and after the second build.
+state() { git -C "$ROOT" rev-parse HEAD; git -C "$ROOT" status --porcelain; }
+before="$(state)"
+unmoved() {
+	if [ "$(state)" != "$before" ]; then
+		echo "E: the tree changed during the run, so the two builds are not" >&2
+		echo "   builds of the same thing and comparing them means nothing." >&2
+		exit 1
+	fi
+}
+
 echo "== first build =="
 ./build.sh "$PROFILE"
 first=$(ls -t out/grt-"$PROFILE"-os-*.iso | head -1)
@@ -50,9 +64,11 @@ a=$(sha256sum "$keep" | cut -d' ' -f1)
 echo "   $a"
 
 echo
+unmoved
 echo "== second build =="
 ./build.sh "$PROFILE"
 second=$(ls -t out/grt-"$PROFILE"-os-*.iso | head -1)
+unmoved
 b=$(sha256sum "$second" | cut -d' ' -f1)
 echo "   $b"
 
