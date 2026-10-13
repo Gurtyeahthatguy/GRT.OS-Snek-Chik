@@ -163,6 +163,16 @@ done
 	bash -c 'set -e; cd /build; lb clean --purge >/dev/null 2>&1 || true; lb config; lb build'
 
 mkdir -p "$ROOT/out"
+
+# Older images of this profile go, so that out/grt-<profile>-os-*.iso can only
+# ever match one file. A glob that quietly matched three of them sent two test
+# runs against a fortnight-old ISO, and both times the results looked plausible.
+for old in "$ROOT/out/grt-$PROFILE-os-"*.iso; do
+	[ -e "$old" ] || continue
+	echo "removing previous image $(basename "$old")"
+	rm -f "$old" "$old.sha256"
+done
+
 ISO="$ROOT/out/grt-$PROFILE-os-$(date +%Y%m%d)-amd64.iso"
 mv "$BUILD"/live-image-amd64.hybrid.iso "$ISO"
 

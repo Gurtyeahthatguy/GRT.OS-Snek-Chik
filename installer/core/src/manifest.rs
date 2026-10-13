@@ -54,6 +54,8 @@ pub struct Manifest {
     #[serde(default)]
     pub antivirus: Vec<Entry>,
     #[serde(default)]
+    pub reading: Vec<Entry>,
+    #[serde(default)]
     pub gaming: Vec<Entry>,
     #[serde(default)]
     pub assistant: Vec<Entry>,
@@ -90,6 +92,7 @@ impl Manifest {
     pub fn all(&self) -> impl Iterator<Item = &Entry> {
         self.office
             .iter()
+            .chain(&self.reading)
             .chain(&self.antivirus)
             .chain(&self.gaming)
             .chain(&self.assistant)
@@ -173,5 +176,15 @@ gaming:
             m.office.len()
         );
         assert!(m.all().any(|e| e.id == "grt-sentry"));
+        assert!(m.all().any(|e| e.id == "grt-bible"));
+        // Everything the manifest offers must name a package, or the installer
+        // has nothing to install when someone ticks the box.
+        for e in m.all().filter(|e| e.state == State::Available) {
+            assert!(
+                e.package.is_some() || e.flatpak.is_some(),
+                "{} is available but names neither a package nor a flatpak",
+                e.id
+            );
+        }
     }
 }

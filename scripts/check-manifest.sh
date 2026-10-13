@@ -16,6 +16,13 @@ name=""
 # adding python3-yaml would mean adding python3. The manifest format is ours, and
 # these three fields are line-oriented by design.
 while IFS= read -r line; do
+	# Comments first. A comment reading "not a Debian package: as a .deb it
+	# drags in WebKitGTK" was parsed as a package field and reported a missing
+	# file that had never been claimed.
+	case "$line" in
+		\#*|[[:space:]]*\#*) continue ;;
+	esac
+
 	case "$line" in
 		*"name:"*)    name=${line#*name: } ;;
 		*"state:"*)   state=${line#*state: } ;;

@@ -76,16 +76,25 @@ office:
 # forbids that everywhere else — and because someone who installs nothing never
 # has it.
 
+# GRT Bible is its own repository and its own release, like Sentry. It is not
+# office software and does not belong in that list.
+reading:
+  - id: grt-bible
+    name: GRT Bible
+    note: >-
+      Bible reader, 73-book Catholic canon, public domain texts. Offline:
+      reading, search, notes and highlights need no network. About 74 MB.
+    state: available
+    package: grt-bible-*-linux-x86_64.deb
+
 antivirus:
   - id: grt-sentry
     name: GRT Sentry
     note: >-
       On-demand scanner. Nothing runs unless asked: no resident scanner,
       no polling.
-    state: not_ready
-    # No .deb in the GRT.Office v0.1.0 release — Sentry is a separate project and
-    # has not published one. Flip to `available` and add the package glob when it
-    # does; check-manifest.sh will then require the file to be in the pool.
+    state: available
+    package: grt-sentry-*-linux-x86_64.deb
     options:
       - id: virustotal
         name: VirusTotal lookups

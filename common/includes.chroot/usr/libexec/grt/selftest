@@ -112,7 +112,14 @@ fi
 # "Unsupported <param>" and boots anyway, so the string check passes while the
 # setting does nothing — which is how Chik ran with mitigations=on, a value the
 # kernel does not have, and a green selftest.
-unsup=$(dmesg 2>/dev/null | grep -i "Unsupported.*mitigations\|Unknown kernel command line" | head -3)
+# Only "Unsupported": that is what the kernel says when a parameter it owns is
+# given a value it does not have, which is how mitigations=on went unnoticed.
+#
+# NOT "Unknown kernel command line parameters". The kernel prints that for
+# boot=live, components and splash on every single boot — they belong to
+# live-boot in user space, the kernel correctly passes them on, and reading it
+# as a rejection failed a perfectly good image.
+unsup=$(dmesg 2>/dev/null | grep -i "Unsupported.*=" | head -3)
 if [ -z "$unsup" ]; then
 	ok "the kernel accepted every boot parameter"
 else
@@ -150,13 +157,28 @@ grep -rqs "file:/usr/share/grt/pool" /etc/apt/sources.list.d/ \
 # apt lists, so without reading the pool index first apt answers "Unable to
 # locate package grt-read" — which it did, on an image where every check above
 # passed. Resolve a real install, without performing one.
+# Every GRT package in the pool, not one of them. Resolving grt-read proved
+# nothing about grt-tables, and a package with an unsatisfiable dependency would
+# have reached a user before it reached a build. This installs nothing: apt is
+# asked to work out whether it could.
 if apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list \
-	-o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >/dev/null 2>&1 \
-	&& apt-get install -s --no-install-recommends -y grt-read >/dev/null 2>&1
+	-o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 >/dev/null 2>&1
 then
-	ok "a module resolves from the pool offline"
+	grt_pkgs=$(find /usr/share/grt/pool -maxdepth 1 -name "grt-*.deb" -printf "%f\n" 2>/dev/null \
+		| sed "s/-[0-9].*//" | sort -u)
+	unresolvable=""
+	for pkg in $grt_pkgs; do
+		apt-get install -s --no-install-recommends -y "$pkg" >/dev/null 2>&1 \
+			|| unresolvable="$unresolvable $pkg"
+	done
+	n=$(echo "$grt_pkgs" | grep -c .)
+	if [ -z "$unresolvable" ]; then
+		ok "all $n GRT package(s) resolve from the pool offline"
+	else
+		bad "pool" "these do not resolve from the medium:$unresolvable"
+	fi
 else
-	bad "pool" "apt cannot resolve grt-read from the medium; the installer would fail"
+	bad "pool" "cannot read the pool index; the installer would fail"
 fi
 
 # The claim is that no GRT program is installed until someone asks.
