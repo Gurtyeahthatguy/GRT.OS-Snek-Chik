@@ -8,10 +8,14 @@
 //! as much as one.
 
 pub mod manifest;
+pub mod answer;
+pub mod firewall;
 pub mod plan;
 pub mod execute;
 
 pub use manifest::{Entry, Manifest, State};
+pub use answer::{render as answer_file, Answers, Secret};
+pub use firewall::{generate as firewall_rules, Choices, Dns, Profile, Vpn};
 pub use plan::{plan, Action};
 pub use execute::{run, Mode, Outcome, Status};
 

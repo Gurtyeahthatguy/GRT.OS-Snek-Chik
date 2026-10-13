@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 MODULE = "grt-read"
-WAIT = 330
+WAIT = 620
 
 
 def extract(iso: Path, out: Path) -> str:
@@ -78,21 +78,105 @@ def main():
 
     append = extract(iso, work)
 
-    # Install from the pool, then start the application as the live user on the
-    # display that is already there. Output goes to the serial console, which is
-    # where a WebKit complaint about its sandbox would appear.
-    script = (
-        # The same scoped refresh the installer does. The image ships no apt
-        # lists, so without this apt says "Unable to locate package" — and a
-        # test that skips the step the product performs is testing a path
-        # nobody takes.
-        "apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list "
-        "-o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 > /dev/ttyS0 2>&1; "
-        f"apt-get install --no-install-recommends -y {MODULE} > /dev/ttyS0 2>&1; "
-        f"echo GRT-INSTALL-RC=$? > /dev/ttyS0; "
-        "for i in 1 2 3 4 5 6 7 8 9 10; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 3; done; "
-        f"su grt -c 'DISPLAY=:0 setsid {MODULE}' > /dev/ttyS0 2>&1 & "
-        "echo GRT-LAUNCHED > /dev/ttyS0")
+    # The guest script, passed as base64.
+    #
+    # systemd.run takes one quoted value, the script needs /bin/sh -c '...',
+    # and su needs -c '...' inside that. Three levels of quoting on a kernel
+    # command line mangled the launch silently: the install ran, the
+    # application never started, and nothing said so. base64 has no quotes in
+    # it, so there is nothing left to nest.
+    guest = f"""
+# systemd.run boots into kernel-command-line.target, not graphical.target, so
+# the display manager is never started and /tmp/.X11-unix stays empty. The test
+# was asking a boot that does not start a desktop whether the desktop was up.
+# Neither live-config nor the display manager runs in this target, so the
+# account does not exist and there is no screen. Both are started here. The
+# first attempt at this reported the application as DIED when what had actually
+# happened was "su: user grt does not exist".
+systemctl start live-config.service > /dev/null 2>&1
+systemctl start display-manager.service > /dev/null 2>&1
+
+for i in $(seq 1 40); do
+  id grt > /dev/null 2>&1 && break
+  sleep 3
+done
+
+for i in $(seq 1 100); do
+  [ -S /tmp/.X11-unix/X0 ] && break
+  sleep 3
+done
+if [ -S /tmp/.X11-unix/X0 ]; then
+  echo GRT-X-READY > /dev/ttyS0
+else
+  echo GRT-X-MISSING > /dev/ttyS0
+  pgrep -a Xorg > /dev/ttyS0 2>&1
+  ls -la /tmp/.X11-unix/ > /dev/ttyS0 2>&1
+fi
+
+apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list \
+  -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 > /dev/null 2>&1
+apt-get install --no-install-recommends -y {MODULE} > /dev/null 2>&1
+echo GRT-INSTALL-RC=$? > /dev/ttyS0
+
+# Unprivileged user namespaces, which is what WebKitGTK wants for its own
+# sandbox and what Chik sets to zero. Reported either way, because it is the
+# thing the whole test exists to find out about.
+echo GRT-USERNS=$(sysctl -n kernel.unprivileged_userns_clone 2>/dev/null)/$(sysctl -n user.max_user_namespaces 2>/dev/null) > /dev/ttyS0
+
+# The X cookie. Without it GTK cannot open the display at all and the
+# application dies with "Authorization required, but no authorization protocol
+# specified" long before WebKit is reached — which is what the previous run
+# reported as DIED.
+XA=""
+for i in $(seq 1 30); do
+  for c in /home/grt/.Xauthority /var/run/lightdm/root/:0; do
+    [ -r "$c" ] && XA="$c" && break 2
+  done
+  sleep 3
+done
+echo GRT-XAUTH=${{XA:-none}} > /dev/ttyS0
+
+if id grt > /dev/null 2>&1; then
+  echo GRT-AS=grt > /dev/ttyS0
+  su grt -c "DISPLAY=:0 XAUTHORITY=$XA setsid {MODULE}" > /dev/ttyS0 2>&1 &
+else
+  # Still answers the question: with user.max_user_namespaces=0 nobody can
+  # create one, root included, so WebKit's sandbox fails the same way.
+  echo GRT-AS=root > /dev/ttyS0
+  HOME=/root DISPLAY=:0 XAUTHORITY=$XA setsid {MODULE} > /dev/ttyS0 2>&1 &
+fi
+echo GRT-LAUNCHED > /dev/ttyS0
+
+# Starting is not staying up: a WebKit process that cannot build its sandbox
+# dies seconds later.
+sleep 75
+if pgrep -f {MODULE} > /dev/null 2>&1; then
+  echo GRT-STILL-RUNNING > /dev/ttyS0
+else
+  echo GRT-DIED > /dev/ttyS0
+fi
+"""
+    # gzip, then base64.
+    #
+    # The kernel command line is 2048 bytes on x86_64 and is truncated past
+    # that without a word. Plain base64 of this script came to 2444 and the
+    # boot simply did nothing: no unit ran, no error, three fields reporting
+    # "no". Compressed it is about a third of that.
+    import base64 as _b64
+    import gzip as _gz
+    # Comments belong in the source above, where someone reads them, not in the
+    # payload, where they are bytes of a command line with 2048 of them in
+    # total. Stripping them is the difference between fitting and not.
+    lean = "\n".join(
+        l for l in guest.splitlines()
+        if l.strip() and not l.lstrip().startswith("#")
+    )
+    packed = _b64.b64encode(_gz.compress(lean.encode(), 9)).decode()
+    run_value = f'systemd.run="/bin/sh -c \'echo {packed} | base64 -d | gunzip | sh\'"'
+    budget = len(append) + len(run_value) + 40
+    print(f"   kernel command line: {budget} bytes of 2048")
+    if budget > 2000:
+        raise SystemExit("the command line would be truncated; shorten the guest script")
 
     qmp = f"/tmp/grt-qmp-{os.getpid()}"
     ser = work / "serial.log"
@@ -103,7 +187,7 @@ def main():
     cmd = [
         "qemu-system-x86_64", "-machine", "q35", "-m", "3072", "-smp", "2",
         "-kernel", str(work / "vmlinuz"), "-initrd", str(work / "initrd.img"),
-        "-append", f'{append} console=ttyS0,115200 systemd.run="/bin/sh -c \'{script}\'"',
+        "-append", f"{append} console=ttyS0,115200 {run_value}",
         "-drive", f"file={iso},media=cdrom,readonly=on",
         "-display", "none", "-vga", "std",
         "-serial", f"file:{ser}",
@@ -133,6 +217,22 @@ def main():
 
     rc = re.search(r"GRT-INSTALL-RC=(\d+)", text)
     print(f"   install from the pool: {'ok' if rc and rc.group(1) == '0' else 'FAILED'}")
+    print(f"   X display:             {'ready' if 'GRT-X-READY' in text else 'MISSING'}")
+    u = re.search(r"GRT-USERNS=(\S+)", text)
+    if u:
+        print(f"   user namespaces:       {u.group(1)}  (unprivileged_userns_clone/max_user_namespaces)")
+    xa = re.search(r"GRT-XAUTH=(\S+)", text)
+    if xa:
+        print(f"   X authority:           {xa.group(1)}")
+    who = re.search(r"GRT-AS=(\S+)", text)
+    print(f"   launched:              {'yes' if 'GRT-LAUNCHED' in text else 'no'}"
+          + (f" (as {who.group(1)})" if who else ""))
+    if "GRT-STILL-RUNNING" in text:
+        print(f"   {MODULE} after 75s:   still running")
+    elif "GRT-DIED" in text:
+        print(f"   {MODULE} after 75s:   DIED")
+    else:
+        print(f"   {MODULE} after 75s:   unknown (the boot did not get that far)")
     for pat, label in [
         (r"bwrap|bubblewrap", "bubblewrap"),
         (r"user namespace|userns|clone3|EPERM", "user namespaces"),
