@@ -98,20 +98,31 @@ else
 	echo
 	echo "ISO volume creation timestamp (should be SOURCE_DATE_EPOCH in both):"
 	for iso in "$keep" "$second"; do
-		printf '  %s  %s\n' "$(dd if="$iso" bs=1 skip=33581 count=17 status=none)" "$iso"
+		# tr -d: the field is NUL-padded, and a command substitution that
+		# swallows them warns on every line, which buries the answer.
+		printf '  %s  %s\n' \
+			"$(dd if="$iso" bs=1 skip=33581 count=17 status=none | tr -d '\0')" "$iso"
 	done
 	echo
-	echo "first differing byte ranges:"
-	cmp -l "$keep" "$second" 2>/dev/null | awk '
+	# Into a file first, then read it twice. The obvious pipeline — cmp into
+	# an awk that stops after ten ranges — kills cmp with SIGPIPE, and under
+	# pipefail that becomes the script's own exit status: 141, where 1 means
+	# "not reproducible" and 141 means nothing at all. The answer printed above
+	# it was correct and the exit code disagreed with it.
+	diffs="$(mktemp)"
+	cmp -l "$keep" "$second" > "$diffs" 2>/dev/null || true
+	echo "$(wc -l < "$diffs") differing bytes. First ranges:"
+	awk '
 		{o = $1 - 1
 		 if (prev == "" || o > prev + 1) {
 			if (prev != "") printf "  %d-%d (%d bytes)\n", start, prev, prev - start + 1
-			if (++n > 10) exit
 			start = o
 		 }
 		 prev = o}
-		END {if (prev != "" && n <= 10) printf "  %d-%d (%d bytes)\n", start, prev, prev - start + 1}'
-	first_diff=$(cmp "$keep" "$second" 2>/dev/null | sed 's/.*byte \([0-9]*\).*/\1/')
+		END {if (prev != "") printf "  %d-%d (%d bytes)\n", start, prev, prev - start + 1}' \
+		"$diffs" | head -10
+	first_diff=$(head -1 "$diffs" | awk '{print $1}')
+	rm -f "$diffs"
 	if [ -n "$first_diff" ]; then
 		at=$(( first_diff > 64 ? first_diff - 64 : 0 ))
 		echo

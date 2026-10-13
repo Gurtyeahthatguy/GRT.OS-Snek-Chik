@@ -51,7 +51,11 @@ rm -rf "$POOL/partial" "$POOL/lock"
 # dpkg-scanpackages comes from dpkg-dev, which is a build tool and has no place
 # in a shipped image. Installed, used, and purged in the same breath.
 apt-get install --yes --no-install-recommends dpkg-dev >/dev/null
-( cd "$POOL" && dpkg-scanpackages . /dev/null > Packages 2>/dev/null && gzip -9kf Packages )
+# -n: no name, no timestamp. gzip writes the time of compression into its
+# header, which made Packages.gz the one file in the image that changed on
+# every build. Four bytes, and they were enough to make the whole ISO
+# irreproducible.
+( cd "$POOL" && dpkg-scanpackages . /dev/null > Packages 2>/dev/null && gzip -9nkf Packages )
 apt-get purge --yes dpkg-dev >/dev/null
 apt-get autoremove --yes --purge >/dev/null
 
