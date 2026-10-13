@@ -134,6 +134,16 @@ mkdir -p "$POOL_DIR"
 	[ "${GRT_SKIP_MANIFEST:-0}" = "1" ] || exit 1
 }
 
+# And inside them. The manifest check reads names; this one opens each package
+# and asks whether the AppArmor profile it ships will actually be loaded when
+# dpkg installs it. Two ISOs shipped packages whose profile was a file nothing
+# read, and every name-level check passed the whole way.
+"$ROOT/scripts/check-pool-confinement.sh" "$POOL_DIR" || {
+	echo
+	echo "Set GRT_SKIP_CONFINEMENT=1 to build an image whose programs are not confined."
+	[ "${GRT_SKIP_CONFINEMENT:-0}" = "1" ] || exit 1
+}
+
 # ---- reproducibility -------------------------------------------------------
 # SOURCE_DATE_EPOCH is the commit's own timestamp, so two builds of the same
 # commit see the same "now" and stamp the same times into the squashfs, the

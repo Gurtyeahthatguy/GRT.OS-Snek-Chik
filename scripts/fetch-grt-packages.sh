@@ -37,10 +37,23 @@ for entry in "${SOURCES[@]}"; do
 	echo "$repo $version"
 	curl -sSfL --max-time 60 -o "$sums" "$base/SHA256SUMS"
 
+	# Kept files are kept by checksum, never by name, and this is the defect
+	# that made it matter: 0.1.1 was published, found to be wrong, and
+	# published again under the same file names. A cache keyed on the name
+	# would have gone on handing out the withdrawn packages for as long as
+	# the file sat on disk — and it did, into an ISO.
 	for n in $names; do
 		f="$n-${version#v}-linux-x86_64.deb"
-		if [ -f "$DEST/$f" ]; then
+		want=$(awk -v f="$f" '$2 == f {print $1}' "$sums")
+		if [ -z "$want" ]; then
+			echo "  E: $f is not listed in $repo's SHA256SUMS" >&2
+			exit 1
+		fi
+		if [ -f "$DEST/$f" ] && [ "$(sha256sum "$DEST/$f" | cut -d' ' -f1)" = "$want" ]; then
 			echo "  have $f"
+		elif [ -f "$DEST/$f" ]; then
+			echo "  stale $f — the release no longer publishes these bytes"
+			curl -sSfL --max-time 300 -o "$DEST/$f" "$base/$f"
 		else
 			echo "  get  $f"
 			curl -sSfL --max-time 300 -o "$DEST/$f" "$base/$f"
