@@ -142,6 +142,19 @@ echo "installer and software pool"
 	&& ok "menu entry present" \
 	|| bad "installer" "no menu entry"
 
+# The commands the installer runs to put this system on a disk. Named one by
+# one because a package list is a request and this is the result: five of these
+# were missing from an image whose list asked for none of them, and the first
+# anyone would have known about it is a half-finished partition table.
+for tool in wipefs sgdisk blockdev mkfs.vfat mkfs.ext4 cryptsetup rsync \
+            grub-install update-initramfs efibootmgr chpasswd useradd chroot; do
+	if command -v "$tool" >/dev/null 2>&1; then
+		ok "installer tool: $tool"
+	else
+		bad "installer tool: $tool" "the installer calls it and this image has no such command"
+	fi
+done
+
 pool_n=$(find /usr/share/grt/pool -maxdepth 1 -name "*.deb" 2>/dev/null | wc -l)
 [ "$pool_n" -gt 0 ] \
 	&& ok "offline pool: $pool_n packages" \

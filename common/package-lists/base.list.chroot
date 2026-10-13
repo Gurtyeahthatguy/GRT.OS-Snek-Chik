@@ -33,3 +33,23 @@ live-tools
 # Deliberately not taken from that list: live-config-doc (documentation in an
 # image that ships no other manual). iproute2, keyboard-configuration, locales
 # and sudo are already named above or in the desktop list.
+
+# ---- what the installer runs ------------------------------------------------
+# The installer writes partition tables, filesystems and a bootloader, and it
+# does it by running these. They are named here because the package manifest of
+# a built image said they were not in it: e2fsprogs, util-linux and cryptsetup
+# arrive anyway as Essential or through the security list, and these five do
+# not. An installer whose first command is not found is an installer that
+# destroys nothing and installs nothing, which is the better failure of the two
+# available, but not one worth shipping.
+#
+# parted is deliberately absent: partprobe is the only thing it was wanted for,
+# and blockdev --rereadpt from util-linux asks the kernel the same question.
+gdisk
+dosfstools
+rsync
+efibootmgr
+# zstd compresses the initramfs. Without it update-initramfs says "No zstd in
+# /usr/bin:/sbin:/bin, using gzip" on every build, and a warning that is always
+# there is a warning nobody reads when it changes.
+zstd
