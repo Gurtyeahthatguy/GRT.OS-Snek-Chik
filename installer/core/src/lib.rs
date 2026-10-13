@@ -8,16 +8,21 @@
 //! as much as one.
 
 pub mod manifest;
+pub mod disk;
 pub mod answer;
 pub mod firewall;
 pub mod plan;
 pub mod execute;
+pub mod target;
+pub mod install;
 
 pub use manifest::{Entry, Manifest, State};
+pub use disk::{Disk, Refusal};
 pub use answer::{render as answer_file, Answers, Secret};
 pub use firewall::{generate as firewall_rules, Choices, Dns, Profile, Vpn};
 pub use plan::{plan, Action};
 pub use execute::{run, Mode, Outcome, Status};
+pub use target::{installed_cmdline, Layout, Step};
 
 /// Where the manifest lives on an installed system.
 pub const MANIFEST_PATH: &str = "/usr/share/grt/installer/software.yaml";
