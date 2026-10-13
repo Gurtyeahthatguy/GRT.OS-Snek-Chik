@@ -19,6 +19,12 @@ pub enum Action {
     ///
     /// Scoped to the local source only: a full update would try to reach Debian
     /// and hang behind a default-deny firewall.
+    ///
+    /// sourceparts is /dev/null, not "-". A dash does not disable
+    /// /etc/apt/sources.list.d/ — apt read debian.sources anyway and went off to
+    /// deb.debian.org, which on a machine with no network is a wait for
+    /// timeouts and then a failure, in the one place that exists precisely so
+    /// nothing has to be fetched.
     RefreshPool,
     /// Install from the pool on the medium. Offline: the packages and every
     /// dependency they need are already there.
@@ -35,7 +41,7 @@ impl Action {
             Action::RefreshPool => concat!(
                 "apt-get update",
                 " -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list",
-                " -o Dir::Etc::sourceparts=-",
+                " -o Dir::Etc::sourceparts=/dev/null",
                 " -o APT::Get::List-Cleanup=0"
             ).to_string(),
             Action::AptInstall { package_name } => {
@@ -184,5 +190,7 @@ gaming:
         );
         assert!(actions[0].command().contains("grt-local.list"),
                 "the refresh is scoped to the local pool, not the whole of Debian");
+        assert!(actions[0].command().contains("sourceparts=/dev/null"),
+                "a dash does not disable sources.list.d; apt went to Debian anyway");
     }
 }

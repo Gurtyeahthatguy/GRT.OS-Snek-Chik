@@ -114,7 +114,7 @@ else
 fi
 
 apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list \
-  -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 > /dev/null 2>&1
+  -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 > /dev/null 2>&1
 apt-get install --no-install-recommends -y {MODULE} > /dev/null 2>&1
 echo GRT-INSTALL-RC=$? > /dev/ttyS0
 

@@ -51,7 +51,7 @@ pub fn run(actions: &[Action], mode: Mode) -> Vec<Outcome> {
                 .args([
                     "update",
                     "-o", "Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list",
-                    "-o", "Dir::Etc::sourceparts=-",
+                    "-o", "Dir::Etc::sourceparts=/dev/null",
                     "-o", "APT::Get::List-Cleanup=0",
                 ])
                 .output(),
