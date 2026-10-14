@@ -24,8 +24,9 @@ profiles explicitly. This rule is what keeps Chik from silently inheriting a gam
 | Kernel | Debian kernel + hardened boot parameters | A custom kernel loses hardware compatibility and adds maintenance |
 
 Rejected for both: Ubuntu (telemetry, snap), Arch (rolling release), custom kernel, custom
-package manager or init, own repository. The GRT suite ships as AppImage inside the ISO
-instead of requiring a signed, hosted, continuously maintained repo.
+package manager or init, own repository. The GRT programs ship as `.deb` packages in a flat
+apt repository on the medium itself — no signed, hosted, continuously maintained repository to
+run, and nothing installed until someone chooses it.
 
 ## Common security defaults
 
@@ -36,7 +37,11 @@ instead of requiring a signed, hosted, continuously maintained repo.
 - MAC randomization on every connection (NetworkManager)
 - Fixed generic hostname — a *random* hostname is itself a per-boot identifier
 - No automatic connectivity checks phoning home
-- DNS over HTTPS or TLS regardless of which resolver the user picked
+- **Not built: encrypted DNS.** The design is DNS over TLS to whichever resolver the user
+  picks. The image has no resolver that speaks it — no systemd-resolved, stubby or unbound —
+  so names go to the network's own server in plaintext, and the installer no longer offers a
+  resolver choice that would only have changed a firewall rule. It needs systemd-resolved in
+  the image, port 53 moved out of `10-base-output.nft`, and a test with a real network.
 
 **System**
 - AppArmor enabled and enforcing for all profiled applications
@@ -68,17 +73,19 @@ suite's ephemeral mode.
 | IOMMU | default | `intel_iommu=on amd_iommu=on efi=disable_early_pci_dma` | DMA attacks over Thunderbolt/PCIe |
 | Bluetooth | installed, disabled | not installed | code that is absent cannot be enabled by mistake |
 | Webcam / mic | available | `uvcvideo` blacklisted, mic muted at boot, GUI toggle to enable | |
-| Swap | encrypted, random key | none; hibernation disabled | swap is plaintext session state |
+| Swap | none yet — the design is encrypted swap with a random key; the installer creates no swap | none; hibernation disabled | swap is plaintext session state |
 | RAM wipe on shutdown | no | yes | cold-boot attacks |
 | VPN kill switch | optional | mandatory when a VPN is selected | a leaking VPN is worse than none |
-| Browsers | Firefox · Brave · Tor Browser | Firefox · Tor Browser | Brave ships crypto/ads components |
+| Browsers | Firefox ESR on the medium; Brave and Tor Browser listed, not ready | Firefox ESR on the medium; Tor Browser listed, not ready | Brave ships crypto/ads components |
 | Approx. ISO size | larger (Flatpak runtimes, drivers) | small | |
 
 ## Deliberately shared
 
-Both get the identical installer binary, the identical GRT suite AppImages, the identical
-firewall and AppArmor policy, and the identical build and CI pipeline. Divergence here would
-be the beginning of two projects.
+Both get the same installer engine — two binaries, one per system, built from one core and
+one window crate, so the code that writes to disks exists once — the same ten GRT packages
+from the same pool, the same firewall base and AppArmor profiles, and the same build script.
+There is no CI for the systems yet: the repository has no remote. Divergence here would be the
+beginning of two projects.
 
 ## Build pipeline
 

@@ -83,6 +83,11 @@ and defaults on.
 System default · Proton · Mullvad · Quad9 · Cloudflare · custom. Each entry states who operates
 the resolver and what their logging policy claims. DoH or DoT enabled whichever is picked.
 
+**Not built.** The page states that names go to the network's server in plaintext, and offers
+no resolver: the image has nothing that speaks DNS over TLS, and an earlier version that let a
+resolver be picked changed a firewall rule and nothing else, while the answer file recorded the
+lookups as encrypted. It returns with systemd-resolved doing DoT and a test on a real network.
+
 ### GPU drivers
 
 | Option | Note shown to user |
@@ -98,6 +103,13 @@ Live-first is the default on both. The page explains that choosing persistence m
 session survives seizure of the machine, and that the LUKS passphrase is the only thing
 between an attacker and the data. Chik additionally warns that persistence is the single
 largest reduction in its guarantees.
+
+**Not built as a page.** `/usr/libexec/grt/persistence-setup` is on the medium and is proven
+by `scripts/test-persistence.py` — an encrypted home that survives three boots while `/etc`
+does not — but it takes a partition, and creating one on the stick the system booted from is
+not something to add to a window without its own test. Until then it is a command:
+`sudo /usr/libexec/grt/persistence-setup /dev/sdX2`, then "Start with encrypted persistence"
+at the boot menu.
 
 ### Office — the GRT suite
 
@@ -223,6 +235,40 @@ the same path.
 The same per-application rule applies to anything else from the GRT line: individual
 checkboxes, red and disabled when not ready, and the manifest as the single source of truth.
 See [GRT-INTEGRATION.md](GRT-INTEGRATION.md).
+
+## Installing onto a disk
+
+The window's disk page and `grt-software --install-to DISK` run the same plan from
+`installer/core/src/target.rs`, and the summary screen shows every command of it before
+anything runs. The disk is erased and laid out as:
+
+| Partition | Size | Holds |
+|---|---|---|
+| 1 | 512 MiB | the EFI system partition: Debian's signed shim and grub, at `EFI/GRT` with a firmware entry, and again at `EFI/BOOT/BOOTX64.EFI` for firmware that loses its entries |
+| 2 | 1 GiB | `/boot`, plaintext, only when encrypting — so the initramfs asks for the passphrase once, and grub is never asked to do argon2id in firmware memory |
+| 2 or 3 | the rest | the root: ext4, inside LUKS2 with argon2id when encrypting |
+
+What makes the installed system a different machine from the live one: a host name and
+`/etc/hosts`, fstab and crypttab by UUID, an emptied machine-id, a real account whose sudo asks
+for its password, the live session's account and its passwordless sudo rule removed, the
+live-boot packages purged, and the live command line carried over minus everything that only
+makes sense live — the hardening stays.
+
+Chik does not pass TRIM through the encrypted container, because it reveals which blocks hold
+data; Snek offers it.
+
+**How it is known to work:** `scripts/test-install.py` boots an image under UEFI, installs onto
+an empty virtual disk with `--execute`, then boots that disk alone under fresh firmware with
+Secure Boot enforcing, types the passphrase on the serial console, logs in as the new account
+and asks the system what it is. Both layouts pass — Chik encrypted, Snek plain — and the four
+defects that stood in the way of the first real installation are written up in the commit that
+fixed them.
+
+The unattended form takes every answer as a flag and every secret as a file, never as an
+argument, and writes nothing without `--execute`:
+
+    grt-software --install-to /dev/sdX --user NAME --hostname NAME \
+                 --password-file FILE [--passphrase-file FILE] [--encrypt|--no-encrypt] --execute
 
 ## Rules
 

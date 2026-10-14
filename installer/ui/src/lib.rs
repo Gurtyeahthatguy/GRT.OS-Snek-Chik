@@ -551,31 +551,24 @@ fn firewall_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
     ));
 
     p.append(&body("Name resolution"));
-    let options: Vec<(Dns, &str)> = vec![
-        (Dns::SystemDefault, "System default (DHCP) — plaintext on port 53, readable by the network you are on"),
-        (Dns::Quad9, "Quad9 — 9.9.9.9, filters known-malicious names"),
-        (Dns::Cloudflare, "Cloudflare — 1.1.1.1"),
-        (Dns::Mullvad, "Mullvad — 194.242.2.2"),
-    ];
-    let mut first: Option<gtk::CheckButton> = None;
-    for (value, label) in options {
-        let b = gtk::CheckButton::with_label(label);
-        match &first {
-            None => first = Some(b.clone()),
-            Some(f) => b.set_group(Some(f)),
-        }
-        if value == Dns::SystemDefault {
-            b.set_active(true);
-        }
-        let setup = setup.clone();
-        let value = value.clone();
-        b.connect_toggled(move |c| {
-            if c.is_active() {
-                setup.borrow_mut().dns = value.clone();
-            }
-        });
-        p.append(&b);
-    }
+    // There is no choice of resolver here, deliberately. This page used to offer
+    // Quad9, Cloudflare and Mullvad, and choosing one changed a firewall rule
+    // and nothing else: the image has no resolver that speaks DNS over TLS, so
+    // the system went on asking the network's own server in plaintext while the
+    // record said "encrypted". A choice that does nothing is worse than none.
+    // It comes back when systemd-resolved is in the image and doing DoT.
+    p.append(&body(
+        "Names are resolved by the server the network hands out, over plaintext \
+         port 53: anyone on the same network can see which names this machine \
+         looks up.",
+    ));
+    let dns_note = body(
+        "Encrypted DNS is not built yet. The resolvers the design names — Quad9, \
+         Cloudflare, Mullvad — are not offered here until choosing one really \
+         changes how this machine resolves names, rather than only a firewall rule.",
+    );
+    dns_note.add_css_class("grt-warn");
+    p.append(&dns_note);
 
     p.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     p.append(&body("VPN. Leave the endpoint empty for none."));

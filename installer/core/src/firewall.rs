@@ -99,12 +99,19 @@ pub fn generate(c: &Choices) -> Vec<RuleFile> {
             writeln!(dns, "udp dport 53 accept").unwrap();
             writeln!(dns, "tcp dport 53 accept").unwrap();
         }
+        // Not reachable from the window today, and the comment it writes says
+        // why. This used to claim that plaintext port 53 was not opened, and
+        // 10-base-output.nft opens it for everything — and nothing in the image
+        // speaks DNS over TLS, so choosing a resolver changed this file and not
+        // how the machine resolves names. The rule is kept for when
+        // systemd-resolved is in the image doing DoT and port 53 has moved out
+        // of the base file; until then the window offers no resolver.
         _ => {
             let addrs = c.dns.addrs().join(", ");
             writeln!(dns, "#").unwrap();
-            writeln!(dns, "# DNS over TLS to this resolver and nowhere else. Plaintext port 53 is").unwrap();
-            writeln!(dns, "# not opened, so a program that tries to resolve around this is stopped").unwrap();
-            writeln!(dns, "# rather than quietly succeeding.").unwrap();
+            writeln!(dns, "# Allows DNS over TLS to this resolver. It does not, by itself, make the").unwrap();
+            writeln!(dns, "# system use it: that needs a resolver speaking DoT, which this image").unwrap();
+            writeln!(dns, "# does not have yet, and port 53 is still open in 10-base-output.nft.").unwrap();
             writeln!(dns, "ip daddr {{ {addrs} }} tcp dport 853 accept").unwrap();
         }
     }
@@ -154,12 +161,15 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_resolver_closes_plaintext_dns() {
+    fn a_chosen_resolver_file_allows_its_dot_port_and_says_what_it_does_not_do() {
+        // It used to be called a_chosen_resolver_closes_plaintext_dns, which was
+        // true of this file and false of the system: the base file opens 53.
         let f = generate(&base(Profile::Chik));
         let dns = &f[0].body;
         assert!(dns.contains("tcp dport 853"), "DNS over TLS");
-        assert!(!dns.contains("dport 53"), "plaintext 53 must not be opened");
+        assert!(!dns.contains("dport 53"), "this file adds no plaintext rule of its own");
         assert!(dns.contains("9.9.9.9"));
+        assert!(dns.contains("does not, by itself, make the"), "it must not claim more than it does");
     }
 
     #[test]
