@@ -32,6 +32,7 @@ of a runtime dependency is running it.
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -140,9 +141,16 @@ def main():
         raise SystemExit("usage: test-confinement.py [--profiles DIR] <iso>")
     iso = Path(args[0]).resolve()
     root = Path(__file__).resolve().parent.parent
-    work = Path(tempfile.mkdtemp(prefix="grt-confine-"))
     out = root / "out" / "test"
     out.mkdir(parents=True, exist_ok=True)
+    # On disk, under out/, and removed at the end. /tmp is a tmpfs on most
+    # machines, and this filled one: a kernel and an initrd per run, and for the
+    # install test a 20 GiB disk image that the installation itself fills with
+    # gigabytes. Only the logs and screenshots in out/test are kept.
+    (out / "work").mkdir(exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="grt-confine-", dir=out / "work"))
+    import atexit
+    atexit.register(shutil.rmtree, work, True)
     name = iso.stem
 
     append = extract(iso, work)
