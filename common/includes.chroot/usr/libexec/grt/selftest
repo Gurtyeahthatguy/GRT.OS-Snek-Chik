@@ -198,7 +198,7 @@ else
 	bad "installer libraries" "not found: $missing"
 fi
 
-for tool in wipefs sgdisk blockdev mkfs.vfat mkfs.ext4 cryptsetup rsync \
+for tool in wipefs sgdisk partx udevadm mkfs.vfat mkfs.ext4 cryptsetup rsync \
             grub-install update-initramfs efibootmgr chpasswd useradd chroot; do
 	if command -v "$tool" >/dev/null 2>&1; then
 		ok "installer tool: $tool"

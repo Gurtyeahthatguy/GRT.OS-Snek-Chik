@@ -26,6 +26,12 @@ pub const MOUNT: &str = "/target";
 /// The name the unlocked root takes while installing, and in crypttab after.
 pub const LUKS_NAME: &str = "grt-root";
 
+/// The sizes every installation uses, in MiB. Constants rather than choices: the
+/// window and the unattended path must make the same disk, and a size that
+/// differs between them is a layout nobody tested.
+pub const ESP_MIB: u64 = 512;
+pub const BOOT_MIB: u64 = 1024;
+
 /// Resolved at execution, not at planning: a UUID does not exist until the
 /// filesystem does. The summary shows the placeholder, which is honest — it
 /// says "the UUID of the root filesystem" rather than a device name that would
@@ -240,18 +246,72 @@ impl std::error::Error for Error {}
 /// wanted and is kept verbatim, because a hardened live system that installs an
 /// unhardened one is the kind of difference nobody notices for months.
 pub fn installed_cmdline(live: &str) -> String {
-    live.split_whitespace()
+    tokens(live)
+        .into_iter()
         .filter(|t| {
-            !(*t == "boot=live"
-                || *t == "components"
-                || *t == "quiet"
-                || t.starts_with("live-config")
-                || t.starts_with("persistence")
-                || t.starts_with("toram")
-                || t.starts_with("findiso"))
+            let key = t.split('=').next().unwrap_or("");
+            !(key == "boot"
+                || key == "components"
+                || key == "quiet"
+                || key == "findiso"
+                || key == "toram"
+                || key.starts_with("live-config")
+                || key.starts_with("persistence")
+                // One-boot instructions, never configuration: systemd.run runs a
+                // command on this boot only. Carried into the installed system,
+                // it would run again on every boot of it.
+                || key.starts_with("systemd.run")
+                || key == "systemd.unit")
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// The account live-config created for the live session.
+///
+/// Named on the command line as live-config.username, and live-config's own
+/// default when it is not. Read from the command line because that is where
+/// live-config read it from.
+pub fn live_username(live: &str) -> String {
+    tokens(live)
+        .into_iter()
+        .find_map(|t| {
+            t.strip_prefix("live-config.username=")
+                .or_else(|| t.strip_prefix("username="))
+                .map(|v| v.trim_matches('"').to_string())
+        })
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "user".to_string())
+}
+
+/// Splits a kernel command line the way the kernel does: on whitespace, except
+/// inside double quotes.
+///
+/// Splitting on whitespace alone turned live-config.user-fullname="Mario Rossi"
+/// into two words, and the second — Rossi" — survived every filter and would
+/// have landed in the installed system's command line as garbage.
+fn tokens(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    for c in line.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                cur.push(c);
+            }
+            c if c.is_whitespace() && !quoted => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
 }
 
 /// The command line of the running system.
@@ -319,15 +379,27 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
          root, which is what the discoverable-partitions specification expects \
          to find, and 8300 is a plain Linux filesystem.",
     ));
+    // Every partition node checked by name, so a table the kernel has not taken
+    // in fails here, with a reason, and not two steps later inside mkfs.
+    let mut nodes = vec![esp.clone(), rootpart.clone()];
+    if let Some(b) = layout.boot_partition() {
+        nodes.insert(1, b);
+    }
+    let node_checks = nodes
+        .iter()
+        .map(|n| format!("test -b {n}"))
+        .collect::<Vec<_>>()
+        .join(" && ");
     s.push(Step::run(
-        format!("blockdev --rereadpt {d} && udevadm settle"),
-        "Waits for the kernel and udev to see the new partitions. Without it the \
-         next command addresses a device node that does not exist yet. blockdev \
-         rather than partprobe: both ask the kernel to re-read the table, and \
-         blockdev is in util-linux, which is in the image, while partprobe is in \
-         parted, which is not. Checked against the package manifest of a built \
-         image rather than against the package list, which had five tools in it \
-         that the image did not end up with.",
+        format!("udevadm settle; partx --update {d}; udevadm settle; {node_checks}"),
+        "Makes sure the kernel has the new partitions before anything is written \
+         to them. partx, not blockdev --rereadpt: blockdev asks the kernel to \
+         re-read the whole table, which it refuses while anything holds a \
+         partition open — and right after sgdisk, udev does. That is exactly how \
+         the first real installation stopped, at this step, with \
+         'BLKRRPART: Device or resource busy'. partx adds the partitions one by \
+         one through BLKPG, the way partprobe does, and works on a busy disk; it \
+         is in util-linux, which the image has.",
     ));
 
     // ---- the filesystems ---------------------------------------------------
@@ -366,10 +438,17 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
 
     // ---- copy --------------------------------------------------------------
     s.push(Step::run(
-        format!("mkdir -p {MOUNT} && mount {rootdev} {MOUNT}"),
-        "Mounts the new root under /target. Everything after this writes into \
-         the new system rather than the running one, which is the whole reason \
-         the installer can be run from a live session at all.",
+        format!(
+            "mkdir -p {MOUNT} && mount --bind {MOUNT} {MOUNT} && \
+             mount --make-private {MOUNT} && mount {rootdev} {MOUNT}"
+        ),
+        "Mounts the new root under /target, on top of a private bind of /target \
+         itself, so that nothing mounted here propagates into any other mount \
+         namespace. systemd-udevd runs in one of its own, and the first complete \
+         installation ended with cryptsetup refusing to close the container: \
+         'still in use', and the one holder left was udevd's namespace, with \
+         /target still mounted in it after the unmount here had succeeded. A \
+         mount under a private parent is private, and is never copied there.",
     ));
     if let Some(boot) = layout.boot_partition() {
         s.push(Step::run(
@@ -459,6 +538,37 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
     ));
 
     // ---- the user ----------------------------------------------------------
+    // The live session's account goes first, and this is the most important
+    // block in the file. live-config creates it at boot with a known password
+    // and writes "ALL=(ALL) NOPASSWD: ALL" for it into /etc/sudoers.d/live, and
+    // the rsync above copies / — so without these two steps every installed
+    // system, encrypted disk and all, would carry an administrator account that
+    // needs no password. Read from live-config's own scripts in the image, not
+    // assumed.
+    let live_user = live_username(&layout.live_cmdline);
+    s.push(Step::chroot(
+        format!("userdel --remove {live_user} 2>/dev/null || true"),
+        "Removes the live session's account and its home. It existed only so \
+         the live system could log in without a password, and it has one that \
+         is written down in live-config.",
+    ));
+    s.push(Step::run(
+        format!("rm -f {MOUNT}/etc/sudoers.d/live"),
+        "And its rule: passwordless sudo for that account. Left behind, it would \
+         apply to anyone who later creates an account with the same name.",
+    ));
+    s.push(Step::Write {
+        path: format!("{MOUNT}/etc/hosts"),
+        body: format!(
+            "127.0.0.1\tlocalhost\n127.0.1.1\t{}\n::1\t\tlocalhost ip6-localhost ip6-loopback\n",
+            layout.hostname.trim()
+        ),
+        mode: 0o644,
+        why: "The new host name resolves to this machine. Without it the live \
+              system's name stays in /etc/hosts, and sudo says it cannot \
+              resolve its own host on every use."
+            .into(),
+    });
     s.push(Step::chroot(
         format!(
             "useradd --create-home --shell /bin/bash \
@@ -513,6 +623,16 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
          trusting its own disk.",
     ));
     s.push(Step::chroot(
+        "grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+         --uefi-secure-boot --removable --no-nvram".to_string(),
+        "The same signed shim and grub again, at EFI/BOOT/BOOTX64.EFI: the path \
+         a firmware tries when it has no boot entry. Plenty of firmware loses \
+         the entry the line above writes — after a battery change, an update, \
+         or a move to another machine — and without this path the disk then \
+         does not boot at all. Debian offers it as an option; here it is not \
+         one.",
+    ));
+    s.push(Step::chroot(
         "update-grub".to_string(),
         "Writes the menu from the file above, which is the step that actually \
          puts the hardened command line into the boot entries.",
@@ -520,8 +640,9 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
 
     // ---- finish ------------------------------------------------------------
     s.push(Step::run(
-        format!("sync && umount -R {MOUNT}"),
-        "Flushes and unmounts, in that order.",
+        format!("sync && umount -R {MOUNT} && (umount {MOUNT} 2>/dev/null || true)"),
+        "Flushes and unmounts, in that order — the installed system and its \
+         mounts, then the private bind they sat on.",
     ));
     if layout.encrypt {
         s.push(Step::run(
@@ -770,7 +891,8 @@ mod tests {
         let steps = plan(&chik(), &blank_disk()).unwrap();
         let text = render(&steps);
         assert!(!text.contains("partprobe"), "parted is not in the image");
-        for tool in ["wipefs", "sgdisk", "blockdev", "mkfs.vfat", "mkfs.ext4",
+        assert!(!text.contains("--rereadpt"), "BLKRRPART fails on a disk udev is probing");
+        for tool in ["wipefs", "sgdisk", "partx", "mkfs.vfat", "mkfs.ext4",
                      "cryptsetup", "rsync", "grub-install", "update-initramfs"] {
             assert!(text.contains(tool), "{tool} is in the plan but was not found");
         }
@@ -817,6 +939,50 @@ mod tests {
         // system and grub has firmware memory.
         let g = grub_default(&chik());
         assert!(!g.contains("GRUB_ENABLE_CRYPTODISK=\"y\""), "{g}");
+    }
+
+    #[test]
+    fn quoted_values_stay_whole_and_one_boot_instructions_are_dropped() {
+        let live = r#"boot=live components live-config.user-fullname="Mario Rossi" apparmor=1 systemd.run="/bin/sh -c 'echo hi'" systemd.run_success_action=poweroff lockdown=confidentiality"#;
+        let line = installed_cmdline(live);
+        assert_eq!(line, "apparmor=1 lockdown=confidentiality", "{line}");
+        assert!(!line.contains("Rossi"), "a fragment of a quoted value survived: {line}");
+    }
+
+    #[test]
+    fn the_disk_boots_without_its_firmware_entry() {
+        let text = render(&plan(&chik(), &blank_disk()).unwrap());
+        assert!(text.contains("--removable --no-nvram"), "{text}");
+        assert!(text.matches("grub-install").count() == 2);
+    }
+
+    #[test]
+    fn the_live_account_and_its_passwordless_sudo_do_not_survive_the_install() {
+        let steps = plan(&chik(), &blank_disk()).unwrap();
+        let text = render(&steps);
+        assert!(text.contains("userdel --remove grt"), "{text}");
+        assert!(text.contains("rm -f /target/etc/sudoers.d/live"), "{text}");
+        let del = steps.iter().position(|s| s.line().contains("userdel")).unwrap();
+        let add = steps.iter().position(|s| s.line().contains("useradd")).unwrap();
+        assert!(del < add, "a real account named like the live one would be deleted again");
+        assert_eq!(live_username("boot=live live-config.username=grt"), "grt");
+        assert_eq!(live_username("boot=live"), "user", "live-config's own default");
+    }
+
+    #[test]
+    fn the_target_is_mounted_where_no_other_namespace_can_hold_it() {
+        let steps = plan(&chik(), &blank_disk()).unwrap();
+        let mount = steps
+            .iter()
+            .find(|s| s.line().contains("mount /dev/mapper/grt-root /target"))
+            .expect("the root is mounted");
+        let line = mount.line();
+        let private = line.find("--make-private").expect("a private bind first");
+        let root = line.find("mount /dev/mapper").unwrap();
+        assert!(private < root, "{line}");
+        let close = steps.iter().position(|s| s.line().contains("cryptsetup close")).unwrap();
+        let umount = steps.iter().position(|s| s.line().contains("umount -R")).unwrap();
+        assert!(umount < close, "the container is closed after everything on it is unmounted");
     }
 
     #[test]

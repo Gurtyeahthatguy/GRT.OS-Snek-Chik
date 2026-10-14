@@ -82,9 +82,28 @@ fn main() -> std::process::ExitCode {
     let mut gui = false;
     let mut screenshot = None;
     let mut page = None;
+    // The unattended installation: every answer on the command line, secrets in
+    // files. Nothing runs without --execute. See grt_installer_core::unattended.
+    let mut unattended = grt_installer_core::unattended::Request {
+        encrypt: true,
+        ..Default::default()
+    };
+    let mut install_to = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--install-to" => {
+                install_to = true;
+                unattended.disk = args.next().unwrap_or_default();
+            }
+            "--user" => unattended.user = args.next().unwrap_or_default(),
+            "--hostname" => unattended.hostname = args.next().unwrap_or_default(),
+            "--password-file" => unattended.password_file = args.next().map(Into::into),
+            "--passphrase-file" => unattended.passphrase_file = args.next().map(Into::into),
+            "--encrypt" => unattended.encrypt = true,
+            "--no-encrypt" => unattended.encrypt = false,
+            "--discard" => unattended.discard = true,
+            "--execute" => unattended.execute = true,
             // --text is for a serial console or a script; --gui forces the
             // window even where there is no display, which is how a missing
             // libgtk-4 shows itself as an error instead of a silent fallback.
@@ -94,10 +113,23 @@ fn main() -> std::process::ExitCode {
             "--page" => page = args.next(),
             "--help" | "-h" => {
                 println!("usage: grt-software [--text|--gui] [--screenshot FILE [--page NAME]] [MANIFEST]");
+                println!("       grt-software --install-to DISK --user NAME --hostname NAME --password-file FILE");
+                println!("                    [--passphrase-file FILE] [--encrypt|--no-encrypt] [--discard] [--execute]");
                 return std::process::ExitCode::SUCCESS;
             }
             other => path = other.to_string(),
         }
+    }
+
+    if install_to {
+        return match grt_installer_core::unattended::run(&unattended) {
+            Ok(true) => std::process::ExitCode::SUCCESS,
+            Ok(false) => std::process::ExitCode::FAILURE,
+            Err(e) => {
+                eprintln!("{OS_NAME}: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
     }
 
     let manifest = match Manifest::load(std::path::Path::new(&path)) {

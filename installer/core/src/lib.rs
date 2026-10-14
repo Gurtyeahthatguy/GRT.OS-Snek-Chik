@@ -15,6 +15,7 @@ pub mod plan;
 pub mod execute;
 pub mod target;
 pub mod install;
+pub mod unattended;
 
 pub use manifest::{Entry, Manifest, State};
 pub use disk::{Disk, Refusal};
