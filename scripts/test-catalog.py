@@ -198,6 +198,11 @@ if command -v brave-browser >/dev/null; then
   say "GRT-BRAVE-SOURCE $(ls /etc/apt/sources.list.d/ | tr '\n' ' ') trusted=$(ls /etc/apt/trusted.gpg.d/ 2>/dev/null | tr '\n' ' ')"
 fi
 say "GRT-DEFAULT-BROWSER $(as_grt 'xdg-mime query default x-scheme-handler/https' 2>/dev/null) alt=$(readlink -f /etc/alternatives/x-www-browser)"
+if [ "$P" = snek ]; then
+  say "GRT-FLATPAK-REMOTES $(flatpak remotes --system --columns=name 2>&1 | tr '\n' ' ')"
+  say "GRT-FLATPAK-FLATSEAL $(timeout 120 flatpak remote-ls --system flathub --app --columns=application 2>&1 | grep -c '^com.github.tchx84.Flatseal$')"
+  say "GRT-FLATPAK-STEAM $(flatpak override --system --show com.valvesoftware.Steam 2>&1 | grep -E 'filesystems|devices' | tr '\n' ' ')"
+fi
 for app in keepassxc clamtk metadata-cleaner; do
   command -v $app >/dev/null || { say "GRT-RUN $app MISSING"; continue; }
   as_grt "setsid $app" >/tmp/$app.err 2>&1 &
@@ -383,6 +388,9 @@ def main():
         proc.kill()
     log = out / f"catalog-{name}.log"
     log.write_text(text)
+    # The console's escape sequences land in front of the first line the guest
+    # writes, and a field read with ^ then reads as missing.
+    text = re.sub(r"\x1b(\[[0-9;?]*[A-Za-z]|\][^\x07]*\x07)", "", text).replace("\r", "")
 
     def field(tag):
         m = re.search(rf"^{re.escape(tag)}[ =](.*)$", text, re.M)
@@ -491,6 +499,13 @@ def main():
         dflt = field("GRT-DEFAULT-BROWSER") or ""
         check(dflt.startswith("firefox-esr.desktop") and dflt.endswith("/usr/lib/firefox-esr/firefox-esr"),
               "with Brave installed beside it, Firefox still opens links", dflt)
+    if profile == "snek":
+        check("flathub" in (field("GRT-FLATPAK-REMOTES") or ""), "Flathub is configured",
+              field("GRT-FLATPAK-REMOTES"))
+        check(field("GRT-FLATPAK-FLATSEAL") == "1", "the installer's Flatseal is on Flathub, through the firewall",
+              field("GRT-FLATPAK-FLATSEAL"))
+        steam = field("GRT-FLATPAK-STEAM") or ""
+        check("!home" in steam and "devices=dri" in steam, "Steam's restrictions are in force", steam)
     db = field("GRT-CLAM-DB") or ""
     check("daily" in db and "main" in db, "freshclam fetched ClamAV's signatures through the firewall", db)
     print(f"        freshclam runs as: {field('GRT-CLAM-FRESHCLAM-LABEL')}")
@@ -535,7 +550,7 @@ def main():
     for l in re.findall(r"^GRT-SELFTEST (.*)$", text, re.M):
         print(f"        selftest: {l.strip()[:150]}")
     st = field("GRT-SELFTEST-SUM") or ""
-    m = re.search(r"(\d+) failed", st)
+    m = re.search(r"\d+ passed, (\d+) failed, \d+ skipped", st)
     check(m is not None and m.group(1) == "0", "the selftest passes with everything installed", st)
 
     if "GRT-DONE" not in text:

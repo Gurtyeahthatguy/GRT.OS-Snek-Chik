@@ -37,12 +37,14 @@ loopback='127\.0\.0\.(1|53|54)(%lo)?:|\[::1\]:'
 # by port, so a real service on the same machine still fails this.
 wgports=""
 command -v wg >/dev/null 2>&1 && wgports=$(wg show all listen-port 2>/dev/null | awk '{print $2}' | tr '\n' ' ')
-skip="$loopback"
-for p in $wgports; do skip="$skip|:$p( |$)"; done
-listening=$(ss -tulpnH 2>/dev/null | grep -vE "$skip" | grep -c . || true)
+# not_services, not "skip": skip is this script's count of skipped checks, and
+# reusing the name printed this regular expression in the summary instead.
+not_services="$loopback"
+for p in $wgports; do not_services="$not_services|:$p( |$)"; done
+listening=$(ss -tulpnH 2>/dev/null | grep -vE "$not_services" | grep -c . || true)
 [ "${listening:-0}" -eq 0 ] \
 	&& ok "no listening services beyond the loopback (ss -tulpn)${wgports:+; WireGuard's own port $wgports answers only its peer}" \
-	|| bad "listening services found" "$(ss -tulpnH 2>/dev/null | grep -vE "$skip")"
+	|| bad "listening services found" "$(ss -tulpnH 2>/dev/null | grep -vE "$not_services")"
 
 for chain in input forward output; do
 	if nft list chain inet grt "$chain" 2>/dev/null | grep -q 'policy drop'; then

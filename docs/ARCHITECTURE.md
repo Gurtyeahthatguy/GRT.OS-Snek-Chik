@@ -72,7 +72,7 @@ suite's ephemeral mode.
 | Lockdown | off | `lockdown=confidentiality` | blocks kernel memory reads even as root |
 | Module loading | normal | `module.sig_enforce=1`, `kernel.modules_disabled=1` after boot | no post-boot module injection |
 | IOMMU | default | `intel_iommu=on amd_iommu=on efi=disable_early_pci_dma` | DMA attacks over Thunderbolt/PCIe |
-| Bluetooth | installed, disabled | not installed | code that is absent cannot be enabled by mistake |
+| Bluetooth | not installed yet — the design is installed and disabled, for controllers and headsets; no package list carries it | not installed | code that is absent cannot be enabled by mistake |
 | Webcam / mic | available | `uvcvideo` blacklisted, mic muted at boot, GUI toggle to enable | |
 | Swap | none yet — the design is encrypted swap with a random key; the installer creates no swap | none; hibernation disabled | swap is plaintext session state |
 | RAM wipe on shutdown | no | yes | cold-boot attacks |

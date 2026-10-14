@@ -1,184 +1,258 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 1: what to test
+# GRT Snek OS / GRT Chik OS — 0.1.0 beta 1: the complete test list
 
-Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed most
-of its automated tests in virtual machines, but it has **never run on real hardware** — that is
-exactly what we need you for.
+Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
+automated tests in virtual machines, but it has **never run on real hardware** — that is what we
+need you for.
 
 | Image | sha256 |
 |---|---|
 | `grt-snek-os-0.1.0-beta1-amd64.iso` | `19665b2644653eb2823201b47af5315686898519d845bb1f76118e1d57e81cf8` |
 | `grt-chik-os-0.1.0-beta1-amd64.iso` | `67d404ad8b00564640ed32b2fcf07f79938e67dd3164187dda763e129bd91b79` |
 
-- **Snek**: daily driver with privacy defaults, gaming (Steam via Flatpak) allowed.
-- **Chik**: hardened, no gaming, stricter kernel, no plaintext DNS, VPN kill switch mandatory.
+- **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
+- **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
 
-## Before you start
-
-- **Check the checksum** before writing the image: `sha256sum grt-*-beta1-amd64.iso`.
-- Write it to a USB stick (`dd`, Balena Etcher, Ventoy). Everything on the stick is erased.
-- **Installing to disk erases the whole target disk.** Only do it on a spare machine or a spare
-  disk. Do not test the disk installation on a computer with data you care about.
-- The live system logs in by itself as `grt`, with no password, and forgets everything at
-  power-off.
-
-## How to report
-
-For every problem, send:
-
-1. Which image (Snek or Chik), and the machine: make and model, CPU, GPU, Wi-Fi chip if you
-   know it.
-2. What you did, what you expected, what happened. A photo of the screen is welcome.
-3. The output of the self test, run from a terminal:
-
-       sudo /usr/libexec/grt/selftest > selftest.txt 2>&1
-
-4. If it is about something you installed or configured with the installer:
-   `/etc/grt-os/install.yaml` (it contains no passwords or keys — it is safe to share).
-
-Also report what **works**. "Booted fine on a ThinkPad T480, Wi-Fi OK" is useful information.
+Every test has an ID. Tests marked **(Snek)** or **(Chik)** apply to that system only; everything
+else applies to both, and **should be done on both** if you can.
 
 ---
 
-## 1. Boot
+## 0. Safety and setup — read first
 
-- [ ] The stick boots with **UEFI and Secure Boot on** (most laptops since 2015). It must not
-      ask you to disable Secure Boot.
-- [ ] The stick boots in **legacy BIOS** mode too, if your machine has it.
-- [ ] The boot menu shows the right name (GRT Snek OS / GRT Chik OS) and the yellow-on-black
-      theme.
-- [ ] The desktop appears (XFCE) at the right screen resolution.
-- [ ] **Chik only:** the boot is a bit slower (all CPU mitigations, SMT off where needed). Tell us
-      if it does not boot at all or freezes.
+- **Installing to a disk erases the whole disk.** Do sections 9 and 10 only on a spare computer
+  or a spare disk. Everything else is done in the live session and touches no disk.
+- The live session logs in automatically as `grt` with no password, and forgets everything at
+  power-off.
+- Write the image with `dd`, Balena Etcher or Rufus (DD mode). Everything on the stick is erased.
 
-## 2. Hardware in the live session
+| ID | Test | Expected |
+|---|---|---|
+| S-01 | `sha256sum grt-*-beta1-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
-- [ ] **Wi-Fi**: networks are listed and you can connect.
-- [ ] **Wired network** connects by itself.
-- [ ] **Sound** plays (any video, or the system sounds).
-- [ ] **Screen**: brightness keys, external monitor, no tearing or black screen.
-- [ ] **Touchpad / keyboard layout**.
-- [ ] **Chik only:** the camera does not work and there is no Bluetooth — **this is intended**.
-      USB devices that need a kernel module and are plugged in *after* boot (e.g. a USB Wi-Fi
-      dongle) will not work on Chik — also intended. Plug them in before booting.
-- [ ] Run the self test (see above) and send us the result even if everything looks fine.
+## How to report
 
-## 3. The installer ("GRT Software" in the menu)
+For each problem: the **test ID**, the **system** (Snek/Chik), the **machine** (make, model, CPU,
+GPU, Wi-Fi chip if known), what you did, what you expected, what happened, and a photo of the
+screen if useful. Always attach the self test (test L-10) and, if you used the installer,
+`/etc/grt-os/install.yaml` — it never contains passwords or keys, it is safe to share.
 
-It opens by itself at first login, and can be opened again from the menu at any time. Nothing is
-written until the last page.
+Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 
-- [ ] Every page is readable, nothing is cut off, the Back/Next buttons work.
-- [ ] The **summary page** lists what will be done before anything happens.
+---
 
-### 3a. Programs (everything installs offline, from the stick)
+## B. Boot
 
-Try installing with **the network unplugged**: it must still work.
+| ID | Test | Expected |
+|---|---|---|
+| B-01 | Boot the stick with **UEFI and Secure Boot ON** | Boots without asking to disable Secure Boot |
+| B-02 | Boot the stick with UEFI, Secure Boot OFF | Boots |
+| B-03 | Boot in **legacy BIOS/CSM** mode, if the machine has it | Boots |
+| B-04 | Look at the boot menu | Shows the system's name, yellow on black, and an entry "Start with encrypted persistence" |
+| B-05 | Wait at the menu without touching anything | The default entry starts by itself after the timeout |
+| B-06 | Time from menu to desktop | Note it. Chik is expected to be slower (all CPU mitigations; SMT off where needed) |
+| B-07 | Desktop appears | XFCE desktop with the GRT wallpaper, logged in as `grt`, at the screen's native resolution |
+| B-08 | (Chik) A machine with Thunderbolt: boot with a Thunderbolt dock/device connected | Boots; tell us whether the device works (IOMMU is forced on) |
 
-Browsers:
-- [ ] **Firefox ESR** installs and opens web pages.
-- [ ] **Tor Browser** installs; the first start unpacks it (takes a moment, ~400 MB). Click
-      *Connect*: it must connect to the Tor network.
-      Known limitation: Tor bridges and Snowflake are blocked by the firewall.
-- [ ] **Mullvad Browser** installs and opens web pages.
-- [ ] **Brave** (Snek only) installs and opens web pages. Check that the crypto wallet, Rewards,
-      Brave VPN, Leo AI and Brave News are **switched off** (`brave://policy` should list them).
-- [ ] With Firefox and Brave both installed, **links still open in Firefox**.
-- [ ] Tor Browser is **never** used to open links from other programs.
+## H. Hardware in the live session
 
-GRT suite (each module is a separate checkbox):
-- [ ] GRT Read, Graphs, Slides, Paper, Notes, Dates, Grid, Tables, Bible: each installs and its
-      window opens. Open, edit and save a file in each one you use.
+| ID | Test | Expected |
+|---|---|---|
+| H-01 | Wired network | Connects by itself |
+| H-02 | Wi-Fi | Networks listed; you can connect with a password |
+| H-03 | Wi-Fi after suspend/resume | Reconnects |
+| H-04 | Sound: play any audio | Plays through speakers and headphones |
+| H-05 | Microphone | (Snek) works; (Chik) **muted at boot by design** — unmute in the mixer and it should work |
+| H-06 | Webcam | (Snek) works; (Chik) **does not work, by design** |
+| H-07 | Bluetooth | **Absent on both** in this beta (Chik by design; on Snek it is not built yet) |
+| H-08 | Brightness and volume keys | Work |
+| H-09 | External monitor / projector | Detected; mirroring and extending work |
+| H-10 | Touchpad: click, tap, two-finger scroll | Works |
+| H-11 | Keyboard layout: change it in XFCE settings and type accented letters (è, à, ñ…) | Works |
+| H-12 | USB stick plugged in **after** boot | Shows its files |
+| H-13 | (Chik) A USB Wi-Fi dongle or other device needing a driver, plugged in **after** boot | **Does not work, by design** (module loading is closed after boot). Plugged in before boot, it works |
+| H-14 | Suspend (close the lid) and resume | Resumes; screen lock asks to unlock |
+| H-15 | Battery level shown, laptop runs on battery | Works |
+| H-16 | GPU: note the driver in use (`lspci -k | grep -A3 VGA`) | Open-source driver (amdgpu / i915 / nouveau). Note any glitches |
+| H-17 | HiDPI screen | Text readable; note if scaling is wrong |
 
-Antivirus:
-- [ ] **GRT Sentry** installs and scans a folder.
-- [ ] **ClamAV / ClamTk**: after installing, connect to the internet and wait a few minutes for
-      the signatures to download (~200 MB). Then scan a folder with ClamTk.
-      Test file: the EICAR string from https://www.eicar.org must be detected.
+## L. Live system and its promises
 
-Tools:
-- [ ] **KeePassXC**: create a database, save it, reopen it.
-- [ ] **Metadata Cleaner**: clean a photo taken with a phone; check that the GPS position is gone.
+| ID | Test | Expected |
+|---|---|---|
+| L-01 | `sudo ss -tulpn` | Nothing listening except on 127.0.0.x (and, with a VPN, WireGuard's own port) |
+| L-02 | `sudo nft list ruleset` | Input, forward and output policies are `drop` |
+| L-03 | MAC address: `ip link` before and after reconnecting to the same network | The address changes every connection |
+| L-04 | Host name: `hostname` | The fixed generic name `grt` (a random one would itself identify you) |
+| L-05 | `cat /etc/os-release` | Says GRT Snek OS / GRT Chik OS 0.1.0 |
+| L-06 | Create a file in the home folder, reboot without persistence | The file is gone |
+| L-07 | Screen lock: Ctrl+Alt+L or wait | Locks; unlocking works |
+| L-08 | (Snek) `cat /etc/grt-os/tradeoffs` | Lists the settings Snek relaxes for gaming, and why |
+| L-09 | (Chik) `cat /proc/sys/kernel/modules_disabled` after the desktop is up | `1` |
+| L-10 | **Self test**: `sudo /usr/libexec/grt/selftest > selftest.txt 2>&1` | Ends with `GRT-SELFTEST-RESULT: PASS`. **Send us the file either way** |
+| L-11 | Time and date | Correct after connecting to the network (NTP) |
+| L-12 | The installer opens by itself at first login | "GRT Software" window appears once |
 
-### 3b. DNS (who answers your name lookups)
+## I. The installer ("GRT Software" in the menu)
 
-- [ ] **Chik:** before choosing a resolver, **no website opens at all** — this is intended.
-      Choose Quad9 (or Mullvad, Cloudflare) in the installer: websites must then work.
-- [ ] **Snek:** websites work out of the box. Choose Quad9: they must keep working.
-- [ ] After choosing an encrypted resolver, in a terminal:
-      `resolvectl status | grep -E 'Protocols|Current DNS'` must show `+DNSOverTLS` and the
-      server you picked.
-- [ ] Try "Your own DNS-over-TLS resolver" with a wrong name (e.g. `9.9.9.9#wrong.example`):
-      nothing must resolve. Then set it back.
-- [ ] Known limitation: hotel/train Wi-Fi with a sign-in page will not work with an encrypted
-      resolver. On Snek you can switch back to "the network's own resolver" to sign in.
+Nothing is written until the last page. It can be reopened at any time.
 
-### 3c. VPN — **we especially need this tested**, it has not been tested with a real provider
+| ID | Test | Expected |
+|---|---|---|
+| I-01 | Open it from the menu | Asks for authorisation, then opens |
+| I-02 | Go through every page with Next and Back | All pages readable, nothing cut off, Back keeps your choices |
+| I-03 | (Chik) First page after welcome | The threat-model page: says what Chik does **not** protect against and names Tails and Qubes |
+| I-04 | Graphics page | (Chik) states proprietary drivers are never installed; (Snek) explains how to add them yourself |
+| I-05 | Summary page | Lists every command and file that will be written, before anything runs |
+| I-06 | Run page with "Dry run" ticked (default) | Prints what would happen, changes nothing |
+| I-07 | Reopen the installer after installing something | Installed programs show "(installed)"; your DNS and VPN choices are pre-selected, not reset |
 
-You need a WireGuard configuration file from your VPN provider (Mullvad: Account → WireGuard
-configuration; Proton VPN: Downloads → WireGuard configuration; any other WireGuard provider).
+## P. Programs — everything installs offline
 
-- [ ] Pick the provider, choose the file. The page must show the server address, or a clear
-      reason why the file was refused.
-- [ ] After *Start*, the VPN connects: `ip link show grt-vpn` exists and
-      https://mullvad.net/check (or your provider's check page) says you are connected.
-- [ ] The VPN reconnects by itself after a reboot of an **installed** system.
-- [ ] **Kill switch** (always on in Chik, on by default in Snek): disconnect the VPN
-      (`sudo nmcli connection down grt-vpn`). **No website must open** until you reconnect it.
-      If anything still loads with the VPN down, that is a serious bug — report it.
-- [ ] Snek: untick the kill switch and repeat: websites now open with the VPN down (that is what
-      "off" means).
-- [ ] Choose "No VPN" in the installer: the VPN is removed and normal browsing works.
-- [ ] The file's private key must not appear in `/etc/grt-os/install.yaml`.
+Do at least one install round with **the network cable unplugged and Wi-Fi off**: it must work.
 
-### 3d. Installing to a disk (spare machine or spare disk only!)
+| ID | Test | Expected |
+|---|---|---|
+| P-01 | Install with no network at all | Succeeds |
+| P-02 | **Firefox ESR**: open sites, play a video | Works. `about:policies` shows the GRT policies active (telemetry off, DNS over HTTPS off) |
+| P-03 | **Tor Browser**: first start | Unpacks (~400 MB, takes a moment), then shows Tor's connect page |
+| P-04 | Tor Browser: click *Connect* | Connects to Tor; check.torproject.org says you are using Tor |
+| P-05 | Tor Browser: settings → Connection | Shows the firewall setting (ports 443, and 80 on Snek). Bridges/Snowflake **are blocked by design** |
+| P-06 | Click a link in another program (e.g. a mail or document) | **Never** opens in Tor Browser |
+| P-07 | **Mullvad Browser** | Opens sites; mullvad.net/check shows it uses Mullvad's encrypted DNS |
+| P-08 | (Snek) **Brave** | Opens sites. `brave://policy` lists BraveRewardsDisabled, BraveWalletDisabled, BraveVPNDisabled, TorDisabled… as active; no wallet/rewards/Leo icons |
+| P-09 | (Snek) With Firefox **and** Brave installed, click a link elsewhere | Opens in **Firefox** |
+| P-10 | (Snek) Brave updates: `sudo apt update` with network | Brave's repository is contacted (and Debian's) without errors |
+| P-11 | **GRT Read**: open a PDF, annotate, save | Works |
+| P-12 | **GRT Graphs**: make a diagram, save, reopen | Works |
+| P-13 | **GRT Slides**: make a presentation, save, reopen | Works |
+| P-14 | **GRT Paper**: write a document, save, reopen | Works |
+| P-15 | **GRT Notes**: create notes, close, reopen | Notes are still there |
+| P-16 | **GRT Dates**: create an event and a task, reopen | Still there |
+| P-17 | **GRT Grid**: spreadsheet with formulas, save, reopen | Works |
+| P-18 | **GRT Tables**: create a table, add rows, reopen | Works |
+| P-19 | **GRT Bible**: read, search, add a note and a highlight | Works with no network |
+| P-20 | Any GRT program: File → Open / Save as… | The file dialog opens; you can pick files in Documents/Downloads |
+| P-21 | **GRT Sentry**: scan a folder | Scans; the process/socket monitor shows data |
+| P-22 | Sentry with VirusTotal enabled in the installer and an API key | Hash lookups work; `/etc/nftables.d/50-sentry-vt-output.nft` exists; the key is **not** in `/etc/grt-os/install.yaml` |
+| P-23 | **ClamAV**: after install, connect to the internet and wait a few minutes | `ls /var/lib/clamav` shows `main.cvd` and `daily.cvd` |
+| P-24 | ClamAV: scan the EICAR test string (eicar.org) | Detected as `Eicar-Test-Signature` |
+| P-25 | **ClamTk**: scan a folder, update signatures from the window | Works |
+| P-26 | **KeePassXC**: new database, add an entry, save, reopen | Works; there is no browser-integration option (by design) |
+| P-27 | **Metadata Cleaner**: clean a phone photo with GPS | The cleaned copy has no location (check with any EXIF viewer) |
+| P-28 | (Snek) **Flatseal** from the installer (needs network) | Installs and opens. **Beta 1 has no Flathub configured, so this fails** (fixed in beta 2): report it only on beta 2 |
+| P-29 | Uncheck nothing / install a second batch later | Earlier programs stay installed |
 
-- [ ] The disk page lists your disks and refuses the USB stick you booted from.
-- [ ] Install **with encryption** (default on Chik): at boot the passphrase is asked, the system
-      starts, you log in with the account and password you chose.
-- [ ] Install **without encryption** (Snek): it boots and logs in.
-- [ ] The installed system boots with **Secure Boot on**.
-- [ ] On the installed system, `sudo` asks for your password (the live user's passwordless sudo
-      must not be there).
-- [ ] The DNS choice, the VPN and the programs you installed in the live session are still there
-      after installing to disk and rebooting.
-- [ ] Machines with **NVMe** disks and with **two disks**: tell us which disk you chose and that
-      the other one was left untouched.
+## D. DNS — who answers your lookups
 
-## 4. Gaming (Snek only)
+| ID | Test | Expected |
+|---|---|---|
+| D-01 | (Chik) Before choosing a resolver, open any site | **Nothing resolves, by design** |
+| D-02 | (Snek) Before choosing | Sites open (the network's own resolver) |
+| D-03 | Choose **Quad9** in the installer, run | Sites open |
+| D-04 | `resolvectl status \| grep -E 'Protocols\|Current DNS'` | `+DNSOverTLS` and `9.9.9.9#dns.quad9.net` (or the IPv6 one) |
+| D-05 | Repeat with **Mullvad DNS** and **Cloudflare** | Same, with their servers |
+| D-06 | "Your own DNS-over-TLS resolver" with `9.9.9.9#wrong.example` | **Nothing resolves** (certificate name check). Then set a working one back |
+| D-07 | Any site test like dnsleaktest.com (extended test) | Only the chosen provider's servers appear |
+| D-08 | Hotel/train Wi-Fi with a sign-in page | **Does not work with an encrypted resolver** — known. (Snek) switching to "the network's own resolver" lets you sign in |
+| D-09 | `cat /etc/grt-os/install.yaml` | The `dns:` section names your choice |
 
-- [ ] Flatpak works: installing Steam from Flathub, and Flatseal from the installer.
-- [ ] A game starts. Note your GPU and whether you use the open-source or the proprietary driver.
+## V. VPN — **we especially need this tested; it has never met a real provider**
 
-## 5. Privacy checks anyone can do
+You need a WireGuard configuration file from your provider: Mullvad (Account → WireGuard
+configuration), Proton VPN (Downloads → WireGuard configuration) or any WireGuard provider.
 
-- [ ] `sudo ss -tulpn` shows nothing listening except on 127.0.0.x.
-- [ ] The MAC address changes on every connection (`ip link` before and after reconnecting).
-- [ ] In the live session, after a reboot, nothing you did is remembered (unless you set up
-      persistence).
+| ID | Test | Expected |
+|---|---|---|
+| V-01 | Pick the provider, choose the file | The page shows the file and the server address |
+| V-02 | Choose a wrong file (any text file) | The page says why it is refused |
+| V-03 | A config whose `Endpoint` is a host name instead of an address | Refused, with the reason |
+| V-04 | Run the installer | `ip link show grt-vpn` exists; `sudo wg show` shows a recent handshake |
+| V-05 | Provider's check page (mullvad.net/check, ip.me…) | Shows the VPN's address, not yours |
+| V-06 | DNS leak test with the VPN on | Only the chosen resolver (through the tunnel) appears |
+| V-07 | **Kill switch**: `sudo nmcli connection down grt-vpn`, then open a site | **Nothing loads.** If anything loads with the VPN down, it is a serious bug — report it at once |
+| V-08 | Reconnect: `sudo nmcli connection up grt-vpn` | Sites load again |
+| V-09 | Pull the network cable / switch Wi-Fi off and on with the VPN up | The VPN comes back by itself; nothing leaks in between |
+| V-10 | (Snek) Untick the kill switch, re-import, repeat V-07 | Sites **do** load with the VPN down (that is what "off" means) |
+| V-11 | (Chik) Try to untick the kill switch | Not possible, by design |
+| V-12 | Choose "The VPN's resolver, inside the tunnel" as DNS | Sites resolve with the VPN up; nothing resolves with it down |
+| V-13 | Choose "No VPN" and run | The VPN is removed, browsing works normally |
+| V-14 | `sudo grep -r PrivateKey /etc/grt-os/` | Finds nothing — the key is only in NetworkManager's file |
+| V-15 | Tor Browser with the VPN on | Still connects (Tor over VPN) |
 
-## Known gaps in this beta (no need to report these)
+## E. Encrypted persistence (live system that remembers)
 
-- No "GRT Settings" panel yet; settings are changed by reopening the installer.
-- Persistence is not a page in the installer yet; it is a command
-  (`sudo /usr/libexec/grt/persistence-setup /dev/sdX2`), see `docs/INSTALLER.md`.
-- With persistence, the DNS/VPN choices of the live session are not kept across reboots; the
-  installed programs are.
-- None of the four browsers is confined by AppArmor; they rely on their own sandboxes.
+Needs a USB stick with free space for a second partition — see `docs/INSTALLER.md`, section
+Persistence.
+
+| ID | Test | Expected |
+|---|---|---|
+| E-01 | Create the persistence partition with `sudo /usr/libexec/grt/persistence-setup /dev/sdX2` | Asks for a passphrase; finishes without errors |
+| E-02 | Reboot, choose "Start with encrypted persistence" | Asks the passphrase at boot |
+| E-03 | Files in the home folder | Survive reboots |
+| E-04 | Programs installed before the reboot | Come back by themselves at boot (from the stick, no network) |
+| E-05 | Normal boot entry (without persistence) | Nothing of the persistent session is visible |
+
+## 9. Install to a disk — spare machine or spare disk only
+
+| ID | Test | Expected |
+|---|---|---|
+| 9-01 | Disk page | Lists your disks; refuses the USB stick you booted from, saying why |
+| 9-02 | Install **encrypted** (Chik default) | At boot the passphrase is asked; the system starts |
+| 9-03 | Install **without encryption** (Snek default) | Boots directly |
+| 9-04 | Log in | Only with the account and password chosen in the installer; there is no `grt` live user |
+| 9-05 | `sudo -v` | Asks for your password |
+| 9-06 | Secure Boot ON on the installed system | Boots |
+| 9-07 | Unplug the USB stick and reboot | Boots from the disk alone |
+| 9-08 | The firmware boot menu (F12 etc.) | Shows a "GRT" entry |
+| 9-09 | NVMe disk | Works (tell us the disk model) |
+| 9-10 | Machine with two disks | Only the chosen disk is changed; the other is untouched |
+| 9-11 | Programs, DNS choice and VPN set up in the live session before installing | Present on the installed system after reboot |
+| 9-12 | `cat /etc/grt-os/install.yaml` | Records your choices; no passwords or keys |
+| 9-13 | (Snek) TRIM option ticked, SSD | Installs and boots |
+| 9-14 | `sudo apt update && sudo apt upgrade` on the installed system, with network and a resolver chosen | Debian updates download and install |
+
+## 10. Gaming (Snek)
+
+| ID | Test | Expected |
+|---|---|---|
+| 10-01 | Install Steam from Flathub (`flatpak install flathub com.valvesoftware.Steam`) | Installs; `flatpak override --system --show com.valvesoftware.Steam` shows `!home`, `devices=dri`; Steam cannot see your Documents. **Beta 1 lacks these** (fixed in beta 2) — on beta 1 tell us only whether Flathub works at all |
+| 10-02 | Start a game | Runs. Tell us the game, the GPU and the frame rate |
+| 10-03 | Proprietary NVIDIA driver (optional, advanced): `sudo apt install nvidia-driver` with non-free enabled | Note what happens with Secure Boot on |
+
+## 11. Updates of the browsers themselves
+
+| ID | Test | Expected |
+|---|---|---|
+| 11-01 | Tor Browser: menu → Help → About | Checks for updates and updates itself |
+| 11-02 | Mullvad Browser: same | Updates itself |
+| 11-03 | Firefox ESR / Brave | Updated by `sudo apt upgrade` |
+
+---
+
+## Known gaps in this beta — no need to report these
+
+- No "GRT Settings" panel; settings are changed by reopening the installer.
+- Persistence is a command, not yet a page in the installer.
+- With persistence, the live session's DNS and VPN choices are not kept across reboots (the
+  programs are).
+- ClamAV downloads its signatures again after every boot of a persistent live session.
+- The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.
-- Proprietary NVIDIA/AMD drivers are not installed by the installer (Snek: `sudo apt install
-  nvidia-driver` with the non-free archive enabled; Chik: never).
+- Encrypted DNS and hotel/train sign-in pages do not mix.
+- Proprietary GPU drivers are never installed by the installer.
 
-## What has already been tested (in virtual machines)
+## What was already tested, in virtual machines
 
 So you know where to look hardest:
 
 - All programs install offline from the stick; Firefox, Tor Browser, Mullvad Browser and Brave
-  start; Tor Browser's tor reaches 100% through the firewall; ClamAV downloads its signatures
-  and detects EICAR; KeePassXC, ClamTk and Metadata Cleaner start.
-- Encrypted DNS to Quad9, measured with a packet capture: no plaintext DNS leaves after the
-  switch; a resolver with the wrong certificate name resolves nothing; ordinary programs cannot
-  send DNS themselves.
+  start; Tor reaches 100% through the firewall; ClamAV downloads its signatures and detects
+  EICAR; KeePassXC, ClamTk and Metadata Cleaner start.
+- Encrypted DNS to Quad9: names resolve, ordinary programs cannot send DNS themselves, a
+  resolver with the wrong certificate name resolves nothing.
+- VPN with a WireGuard server of our own (Chik): the tunnel works, and with it down the kill
+  switch stops everything.
 - Disk installation (encrypted and plain) boots under Secure Boot — tested on the previous
-  build, **not yet repeated on these two images**.
-- **Not yet tested at all:** the VPN with a real provider, the kill switch on real hardware, any
-  real hardware.
+  build.
+- **Never tested:** any real hardware, any real VPN provider, Wi-Fi, suspend, sound, cameras.

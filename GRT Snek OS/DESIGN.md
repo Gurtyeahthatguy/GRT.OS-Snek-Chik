@@ -35,8 +35,11 @@ applications with permissions tightened via `flatpak override`:
 | `--device=dri` | granted | GPU access only — never `--device=all` |
 | D-Bus system interfaces | restricted | Reduce attack surface |
 
-These overrides ship as preconfigured files in `profiles/snek/flatpak-overrides/`, so the user
-does not have to know they exist. Anyone who does want to see or change them can, through
+These overrides are kept in `profiles/snek/flatpak-overrides/` and installed where Flatpak reads
+system-wide overrides, `/var/lib/flatpak/overrides/`, so the user does not have to know they
+exist. Until build 0.1.0 beta 2 they were copied to a directory live-build ignores, and no image
+carried them. Flathub is preconfigured in `/etc/flatpak/remotes.d/`; before that, Flatpak had
+nowhere to install Steam or Flatseal from. Anyone who does want to see or change them can, through
 Flatseal — **offered by the installer as a Flatpak, not preinstalled as a Debian package.**
 
 The reason is the project's own argument turned on itself. As a `.deb`, Flatseal drags in

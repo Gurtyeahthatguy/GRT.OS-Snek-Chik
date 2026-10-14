@@ -59,13 +59,22 @@ for d in package-lists includes.chroot hooks rootfs bootloaders; do
 		cp -a "$ROOT/common/$d" "$BUILD/config/$d"
 	fi
 done
-for d in package-lists includes.chroot hooks flatpak-overrides bootloaders; do
+for d in package-lists includes.chroot hooks bootloaders; do
 	src="$ROOT/profiles/$PROFILE/$d"
 	if [ -d "$src" ]; then
 		mkdir -p "$BUILD/config/$d"
 		cp -a "$src/." "$BUILD/config/$d/"
 	fi
 done
+# Flatpak's system-wide overrides, where Flatpak reads them. They used to be
+# copied to config/flatpak-overrides, a directory live-build has never heard
+# of, so Steam's restrictions — no home, no host, the GPU and nothing else —
+# were described in the design, kept in this repository, and absent from every
+# image built.
+if [ -d "$ROOT/profiles/$PROFILE/flatpak-overrides" ]; then
+	mkdir -p "$BUILD/config/includes.chroot/var/lib/flatpak/overrides"
+	cp -a "$ROOT/profiles/$PROFILE/flatpak-overrides/." "$BUILD/config/includes.chroot/var/lib/flatpak/overrides/"
+fi
 
 # The selftest and anything else that needs to know which system it is running on
 # reads this file. Written here rather than in a hook so it cannot disagree with
