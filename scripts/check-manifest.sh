@@ -50,4 +50,10 @@ EOF
 	exit 1
 fi
 
+# Entries that name a Debian package are fetched into the pool by the pool
+# hook during the build, not staged beforehand, so they cannot be checked here.
+# Said out loud, so it is never mistaken for checked: the hook fails the build
+# if one does not arrive.
+debs=$(grep -E '^[[:space:]]*debian:' "$MANIFEST" | sed 's/.*debian:[[:space:]]*//' | tr '\n' ' ')
+[ -n "$debs" ] && echo "not checked here, fetched by the pool hook: $debs"
 echo "manifest ok: every 'available' entry has a package"

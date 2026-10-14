@@ -119,6 +119,9 @@ for a in $A; do
 done
 dmesg | grep 'apparmor="DENIED"' | sed -E -e 's/.*operation="([^"]*)".*profile="([^"]*)" name=("([^"]*)"|([0-9A-F]+)) .*/\2 \1 \4\5/' -e 's/.*operation="([^"]*)".*profile="([^"]*)".*requested_mask="([^"]*)".*peer="([^"]*)".*/\2 \1 \3:\4/' | sort | uniq -c | sed 's/^ */GRT-DENIED /' >$S
 echo "GRT-DENIED-TOTAL $(dmesg | grep -c 'apparmor="DENIED"')" >$S
+apt-get install --no-install-recommends -y firefox-esr >/dev/null 2>&1; echo "GRT-FF-INSTALL=$?" >$S
+su grt -c "cd; timeout 90 firefox-esr --headless --screenshot /tmp/ff.png about:blank" >/tmp/ff.err 2>&1
+[ -s /tmp/ff.png ] && echo GRT-FF-RAN >$S || { echo GRT-FF-DIED >$S; grep -v '^$' /tmp/ff.err | tail -3 | sed 's/^/GRT-FF-ERR /' >$S; }
 DISPLAY=:0 XAUTHORITY=/var/run/lightdm/root/:0 GSK_RENDERER=cairo setsid /usr/bin/grt-software --gui >/tmp/gs.log 2>&1 &
 sleep 15
 pgrep -f 'grt-software --gui' >/dev/null && echo GRT-INSTALLER-UP >$S || { echo GRT-INSTALLER-DIED >$S; grep -v '^$' /tmp/gs.log | tail -4 | sed 's/^/GRT-INSTALLER-ERR /' >$S; }
@@ -320,6 +323,18 @@ def main():
     if unexpected:
         ok = False
         print(f"   {unexpected} unexpected kind(s) of denial: the profiles are not finished")
+
+    # The browser, from the same pool and just as offline: installed, then run
+    # headless long enough to render a page, which is the least that "it works"
+    # can mean without someone looking at it.
+    ff = re.search(r"GRT-FF-INSTALL=(\d+)", text)
+    ff_ok = bool(ff and ff.group(1) == "0" and "GRT-FF-RAN" in text)
+    print(f"   Firefox ESR from the pool: installed {'yes' if ff and ff.group(1) == '0' else 'NO'}, "
+          f"rendered a page {'yes' if 'GRT-FF-RAN' in text else 'NO'}")
+    for l in text.splitlines():
+        if l.startswith("GRT-FF-ERR "):
+            print(f"      {l[len('GRT-FF-ERR '):][:150]}")
+    ok &= ff_ok
 
     if "GRT-INSTALLER-UP" in text:
         print("   installer window (GTK 4 on a GTK 3 desktop): started and stayed up")

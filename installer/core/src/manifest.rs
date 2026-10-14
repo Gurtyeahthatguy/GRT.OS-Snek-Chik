@@ -37,6 +37,12 @@ pub struct Entry {
     /// Debian packages, and for anything still `not_ready`.
     #[serde(default)]
     pub package: Option<String>,
+    /// A Debian package the pool carries, by its Debian name, for programs that
+    /// are not GRT's own: the browser. The pool hook reads these from this same
+    /// file and downloads them into the pool at build time, so the list of what
+    /// the medium carries is stated once, here.
+    #[serde(default)]
+    pub debian: Option<String>,
     /// Flatpak application id, for the few entries that are Flatpaks rather than
     /// packages — Flatseal is one, because as a `.deb` it drags in a browser
     /// engine for a permissions GUI.
@@ -49,6 +55,8 @@ pub struct Entry {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Manifest {
+    #[serde(default)]
+    pub browser: Vec<Entry>,
     #[serde(default)]
     pub office: Vec<Entry>,
     #[serde(default)]
@@ -88,8 +96,9 @@ impl Manifest {
 
     /// Every entry, in the order the pages show them.
     pub fn all(&self) -> impl Iterator<Item = &Entry> {
-        self.office
+        self.browser
             .iter()
+            .chain(&self.office)
             .chain(&self.reading)
             .chain(&self.antivirus)
             .chain(&self.gaming)
@@ -178,10 +187,18 @@ gaming:
         // has nothing to install when someone ticks the box.
         for e in m.all().filter(|e| e.state == State::Available) {
             assert!(
-                e.package.is_some() || e.flatpak.is_some(),
-                "{} is available but names neither a package nor a flatpak",
+                e.package.is_some() || e.flatpak.is_some() || e.debian.is_some(),
+                "{} is available but names no package, Debian package or flatpak",
                 e.id
             );
         }
+        // A desktop with no browser was what the images shipped until this
+        // category existed; the test keeps it from quietly going missing again.
+        assert!(
+            m.browser
+                .iter()
+                .any(|e| e.state == State::Available && e.debian.as_deref() == Some("firefox-esr")),
+            "no browser is offered"
+        );
     }
 }

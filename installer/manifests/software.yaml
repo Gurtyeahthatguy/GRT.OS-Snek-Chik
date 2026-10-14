@@ -20,6 +20,42 @@
 # the Debian convention (grt-read_0.1.0_amd64.deb); the internal package name is
 # correct, only the file name differs, and the glob matches what is really there
 # rather than what a convention would predict.
+#
+# `debian` names a Debian package by its Debian name, for programs that are not
+# GRT's own. The pool hook reads these lines from this file and downloads the
+# package and its dependencies into the pool at build time, and fails the build
+# if it cannot — so what the medium carries is stated once, here.
+
+# The browser. The design offers Firefox on both systems, Brave on Snek and Tor
+# Browser on both, and until this category existed the images shipped no browser
+# at all. Firefox ESR is on the medium, with telemetry, studies, Pocket and the
+# sponsored pages switched off by policy, and DNS over HTTPS locked off so the
+# resolver chosen on the firewall page is the one the browser uses too.
+browser:
+  - id: firefox-esr
+    name: Firefox ESR
+    note: >-
+      Debian's Firefox, from this medium. Telemetry, studies and sponsored content
+      are off by policy, and it uses the DNS resolver this system was set up with.
+    state: available
+    debian: firefox-esr
+
+  - id: tor-browser
+    name: Tor Browser
+    note: >-
+      Not on this medium yet: it is downloaded from the Tor Project through Tor
+      itself, which needs the network and its own firewall rules. Never the
+      default browser, on either system — its protection depends on everyone
+      using it looking the same.
+    state: not_ready
+
+  - id: brave
+    name: Brave
+    note: >-
+      Not on this medium: it comes from Brave's own repository, over the network,
+      and ships its own crypto and advertising components.
+    state: not_ready
+    profile: snek
 
 office:
   - id: grt-read

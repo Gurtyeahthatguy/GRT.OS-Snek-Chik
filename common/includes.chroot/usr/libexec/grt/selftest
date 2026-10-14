@@ -242,8 +242,30 @@ then
 	else
 		bad "pool" "these do not resolve from the medium:$unresolvable"
 	fi
+	# And the Debian packages the manifest offers by name — the browser. Read
+	# from the manifest the installer reads, so this checks exactly what a
+	# person can tick, not a list kept somewhere else.
+	for pkg in $(awk '/^[[:space:]]*#/ { next } /^[[:space:]]*- id:/ { st = ""; d = "" }
+	                  /^[[:space:]]*state:/ { st = $2 } /^[[:space:]]*debian:/ { d = $2 }
+	                  st == "available" && d != "" { print d; d = "" }' \
+	             /usr/share/grt/installer/software.yaml 2>/dev/null); do
+		if apt-get install -s --no-install-recommends -y "$pkg" >/dev/null 2>&1; then
+			ok "$pkg resolves from the pool offline"
+		else
+			bad "pool" "$pkg is offered by the installer and does not resolve from the medium"
+		fi
+	done
 else
 	bad "pool" "cannot read the pool index; the installer would fail"
+fi
+
+# The browser's policies are on the medium before the browser is, so that the
+# first start of a freshly installed Firefox is already the hardened one.
+pol=/usr/share/firefox-esr/distribution/policies.json
+if [ -r "$pol" ] && grep -q '"DisableTelemetry": true' "$pol" && grep -q '"Locked": true' "$pol"; then
+	ok "Firefox policies in place (telemetry off, DNS over HTTPS locked off)"
+else
+	bad "Firefox policies" "missing or incomplete at $pol"
 fi
 
 # The claim is that no GRT program is installed until someone asks.

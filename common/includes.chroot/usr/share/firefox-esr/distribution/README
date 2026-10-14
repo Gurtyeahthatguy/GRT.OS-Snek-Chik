@@ -1,0 +1,22 @@
+policies.json is GRT's, not Debian's: the firefox-esr package ships this
+directory but no policies.json, so there is nothing to conflict with, and
+/usr/lib/firefox-esr/distribution is a link to it, which is where Firefox looks.
+
+What it switches off and why:
+
+  DisableTelemetry, DisableFirefoxStudies, DisableFeedbackCommands
+      nothing about the browser's use leaves the machine on its own
+  CaptivePortal
+      otherwise Firefox fetches detectportal.firefox.com on every network change
+  NetworkPrediction, SearchSuggestEnabled
+      no connections opened for pages nobody asked for, and no keystrokes sent
+      to the search engine while typing
+  DNSOverHTTPS, locked off
+      the resolver chosen on the installer's firewall page is the one the
+      browser uses too; DoH would quietly route around it on port 443
+  EnableTrackingProtection with cryptomining and fingerprinting blocking
+  FirefoxHome sponsored tiles, UserMessaging recommendations, onboarding
+
+Each is a policy Mozilla has documented for years. A policy Firefox does not
+recognise is reported as an error in about:policies, which is where to look
+after an update.

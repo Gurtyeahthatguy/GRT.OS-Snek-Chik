@@ -94,7 +94,7 @@ pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
     // Anything coming from the pool needs its index read first.
     if entries
         .iter()
-        .any(|e| e.flatpak.is_none() && e.package.is_some())
+        .any(|e| e.flatpak.is_none() && (e.package.is_some() || e.debian.is_some()))
     {
         actions.push(Action::RefreshPool);
     }
@@ -108,6 +108,12 @@ pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
             if let Some(app_id) = &e.flatpak {
                 return Ok(Action::FlatpakInstall {
                     app_id: app_id.clone(),
+                });
+            }
+            if let Some(debian) = &e.debian {
+                // A Debian package by its Debian name, from the same pool.
+                return Ok(Action::AptInstall {
+                    package_name: debian.clone(),
                 });
             }
             if e.package.is_some() {
@@ -171,6 +177,24 @@ gaming:
         // A Flatpak on its own needs no pool refresh.
         assert_eq!(actions.len(), 1);
         assert!(actions[0].needs_network());
+    }
+
+    #[test]
+    fn a_debian_package_installs_by_its_debian_name_from_the_pool() {
+        let m = Manifest::from_str(
+            r#"
+browser:
+  - id: firefox
+    name: Firefox ESR
+    state: available
+    debian: firefox-esr
+"#,
+        )
+        .unwrap();
+        let actions = plan(&[&m.browser[0]]).unwrap();
+        assert_eq!(actions[0], Action::RefreshPool, "it comes from the pool, offline");
+        assert_eq!(actions[1], Action::AptInstall { package_name: "firefox-esr".into() });
+        assert!(actions.iter().all(|a| !a.needs_network()));
     }
 
     #[test]

@@ -41,12 +41,36 @@ apt-get update -qq
 # all the firmware, intel-microcode, a C++ compiler. The pool came out at 598
 # packages and 675 MB and looked entirely plausible until someone listed it by
 # size. Writing to a dedicated directory cannot pick up anything it did not fetch.
+# And the Debian packages the manifest asks the pool to carry by name — the
+# browser — read from the manifest itself, so the list is stated once. Only
+# entries marked available: a not_ready entry is a promise, not a package.
+MANIFEST=/usr/share/grt/installer/software.yaml
+debian=""
+if [ -r "$MANIFEST" ]; then
+	debian=$(awk '
+		/^[[:space:]]*#/ { next }
+		/^[[:space:]]*- id:/ { state = ""; deb = "" }
+		/^[[:space:]]*state:/ { state = $2 }
+		/^[[:space:]]*debian:/ { deb = $2 }
+		state == "available" && deb != "" { print deb; deb = "" }
+	' "$MANIFEST" | sort -u | tr '\n' ' ')
+fi
+[ -n "$debian" ] && echo "I: the manifest asks the pool for: $debian"
+
 mkdir -p "$POOL/partial"
 # shellcheck disable=SC2046
 apt-get install --download-only --yes --no-install-recommends \
 	-o Dir::Cache::archives="$POOL" \
-	$(find "$POOL" -maxdepth 1 -name '*.deb' | sort) >/dev/null
+	$(find "$POOL" -maxdepth 1 -name '*.deb' | sort) $debian >/dev/null
 rm -rf "$POOL/partial" "$POOL/lock"
+
+# Every package the manifest named must have arrived. An available entry whose
+# package is not in the pool is a checkbox that installs nothing, offline, with
+# an apt error nobody sees until they tick it.
+for pkg in $debian; do
+	set -- "$POOL"/"${pkg}"_*.deb
+	[ -e "$1" ] || { echo "E: the manifest offers $pkg and it is not in the pool" >&2; exit 1; }
+done
 
 # dpkg-scanpackages comes from dpkg-dev, which is a build tool and has no place
 # in a shipped image. Installed, used, and purged in the same breath.

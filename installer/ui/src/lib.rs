@@ -471,10 +471,12 @@ fn software_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
     let p = page();
     p.append(&heading("Programs"));
     p.append(&body(
-        "The first one you pick brings WebKitGTK and eighteen other packages from \
-         the medium — a browser engine, on a system that forbids runtime code \
-         generation everywhere else. That is the suite's architecture, and it is \
-         said here rather than after the fact. Pick none and none of it arrives.",
+        "The first GRT program you pick brings WebKitGTK and eighteen other \
+         packages from the medium — a browser engine, on a system that forbids \
+         runtime code generation everywhere else. That is the suite's \
+         architecture, and it is said here rather than after the fact. Pick none \
+         and none of it arrives. Firefox, at the top, is the system's browser; \
+         nothing here needs the network unless its note says so.",
     ));
 
     let list = gtk::ListBox::builder()
@@ -1013,9 +1015,13 @@ fn run_page(
             let answers = grt_installer_core::answer::Answers {
                 os_name: os_name.to_string(),
                 choices: s.choices(fw_profile(profile)),
-                // No browser is offered by this installer yet, and the record
-                // says so rather than naming one.
-                browser: "none".into(),
+                // The browser the person ticked, by name, or "none" — the record
+                // says what happened, not what the design offers.
+                browser: if s.chosen.contains("firefox-esr") {
+                    "Firefox ESR".into()
+                } else {
+                    "none".into()
+                },
                 proprietary_gpu_driver: false,
                 persistence: false,
                 software: s.chosen.iter().cloned().collect(),
