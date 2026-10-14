@@ -60,6 +60,7 @@ grt-os/
     ├── ARCHITECTURE.md           how the profiles differ, and why
     ├── INSTALLER.md              custom installer design
     ├── GRT-INTEGRATION.md        suite and product-line integration
+    ├── BRANDING.md               every image these systems show, and how to change it
     ├── LICENSING.md              what MIT covers and what it does not
     ├── ROADMAP.md                phased plan, and where the profiles fork
     └── MAINTENANCE.md            who is on duty, and the twelve-month checkpoint
@@ -70,7 +71,7 @@ grt-os/
 - [GRT Snek OS design](GRT%20Snek%20OS/DESIGN.md)
 - [GRT Chik OS design](GRT%20Chik%20OS/DESIGN.md)
 - [Shared architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Licensing](docs/LICENSING.md)
+- [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Branding](docs/BRANDING.md) · [Licensing](docs/LICENSING.md)
 
 ## Maintenance
 
