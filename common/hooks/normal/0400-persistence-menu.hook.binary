@@ -36,9 +36,22 @@ case "$profile" in
 esac
 sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" "$grub_cfg"
 
-# The menu's own colours. Yellow on black, after the flag on the desktop, so
-# the first screen and the first desktop belong to the same thing. Written
-# before the menu entries so GRUB has them when it draws.
+# ---- the menu's own colours ------------------------------------------------
+# Yellow on black, after the flag on the desktop, so the first screen and the
+# first desktop belong to the same thing.
+#
+# These three lines are the fallback and nothing more, which is worth saying
+# because they were once believed to be the whole of it. live-build writes
+# boot/grub/theme.cfg, grub.cfg sources config.cfg which sources that, and it
+# reads:
+#
+#     if [ -e /boot/grub/splash.png ]; then set theme=.../live-theme/theme.txt
+#
+# A grub theme overrides menu_color_normal and menu_color_highlight completely.
+# The splash exists in every image this project builds, so the theme is always
+# active and these lines never applied to anything — the UEFI boot menu, which
+# is the only one Secure Boot uses, was Debian's white on grey the whole time.
+# They stay for the case where there is no splash and therefore no theme.
 {
 	echo "set menu_color_normal=yellow/black"
 	echo "set menu_color_highlight=black/yellow"
@@ -46,7 +59,36 @@ sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live syst
 } > "$grub_cfg.colours"
 cat "$grub_cfg" >> "$grub_cfg.colours"
 mv "$grub_cfg.colours" "$grub_cfg"
-echo "I: boot menu colours set"
+
+# So the theme itself is recoloured, which is what actually decides.
+theme=boot/grub/live-theme/theme.txt
+[ -f "$theme" ] || { echo "E: $theme not found: a grub theme is no longer being used, and the fallback colours above are now the whole story — check that before deleting this" >&2; exit 1; }
+# The last one is the timeout bar: the two global replacements above would
+# otherwise leave it yellow on yellow, which is a bar nobody can see move.
+sed -i -e 's/#ffffff/#ffcc00/g' -e 's/#a8a8a8/#c8a200/g' \
+       -e 's/bg_color = "#c8a200"/bg_color = "#3a2f00"/' "$theme"
+recoloured=$(grep -c 'ffcc00\|c8a200' "$theme" || true)
+[ "$recoloured" -gt 0 ] || { echo "E: $theme matched none of the colours it was expected to contain" >&2; exit 1; }
+echo "I: grub theme recoloured ($recoloured lines)"
+
+# And the BIOS menu, which is a different program with a different file.
+# Per line rather than globally: in syslinux the selection is a pair, and a
+# global replacement would put yellow text on a yellow bar.
+stdmenu=isolinux/stdmenu.cfg
+if [ -f "$stdmenu" ]; then
+	sed -i -E \
+		-e 's/^(menu color title[[:space:]]+[^[:space:]]+[[:space:]]+)#[0-9a-fA-F]{8}/\1#ffffcc00/' \
+		-e 's/^(menu color sel[[:space:]]+[^[:space:]]+[[:space:]]+)#[0-9a-fA-F]{8}[[:space:]]+#[0-9a-fA-F]{8}/\1#ff000000 #ffffcc00/' \
+		-e 's/^(menu color hotsel[[:space:]]+[^[:space:]]+[[:space:]]+)#[0-9a-fA-F]{8}[[:space:]]+#[0-9a-fA-F]{8}/\1#ff000000 #ffffcc00/' \
+		-e 's/^(menu color tabmsg[[:space:]]+[^[:space:]]+[[:space:]]+)#[0-9a-fA-F]{8}/\1#ffc8a200/' \
+		-e 's/^(menu color help[[:space:]]+[^[:space:]]+[[:space:]]+)#[0-9a-fA-F]{8}/\1#ffc8a200/' \
+		"$stdmenu"
+	syslinux_yellow=$(grep -c 'ffcc00\|c8a200' "$stdmenu" || true)
+	[ "$syslinux_yellow" -ge 4 ] || { echo "E: $stdmenu recoloured $syslinux_yellow line(s), expected at least 4" >&2; exit 1; }
+	echo "I: isolinux menu recoloured ($syslinux_yellow lines)"
+else
+	echo "I: no isolinux/stdmenu.cfg; BIOS menu colours left alone"
+fi
 [ -f isolinux/live.cfg ] && sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" isolinux/live.cfg
 echo "I: boot menu renamed to ${osname}"
 

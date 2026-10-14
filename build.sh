@@ -51,12 +51,15 @@ mkdir -p "$BUILD/config"
 cp -a "$ROOT/common/auto" "$BUILD/auto"
 # rootfs/ holds the squashfs exclude list, which is the only hook-proof place
 # to drop a file: see common/rootfs/excludes for what that means and why.
-for d in package-lists includes.chroot hooks rootfs; do
+# bootloaders/ holds splash.svg, which live-build rasterises into the two boot
+# screens — 640x480 for isolinux and 800x600 for grub — substituting
+# @LB_ISO_APPLICATION@ with this profile's name as it goes.
+for d in package-lists includes.chroot hooks rootfs bootloaders; do
 	if [ -d "$ROOT/common/$d" ]; then
 		cp -a "$ROOT/common/$d" "$BUILD/config/$d"
 	fi
 done
-for d in package-lists includes.chroot hooks flatpak-overrides; do
+for d in package-lists includes.chroot hooks flatpak-overrides bootloaders; do
 	src="$ROOT/profiles/$PROFILE/$d"
 	if [ -d "$src" ]; then
 		mkdir -p "$BUILD/config/$d"
