@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# systemd-resolved, finished off after the hooks that needed the network.
+#
+# Installing systemd-resolved in the chroot turned /etc/resolv.conf into a link
+# to /run/systemd/resolve/stub-resolv.conf, and put a copy of the build
+# container's resolver configuration there so the build could go on resolving.
+# The pool hook needed exactly that. Now nothing does, and both that copy and
+# the backup of the original are the build machine's network, written into the
+# image: a leak of where it was built, and a file that differs between two
+# builds of the same commit. They go.
+#
+# The link itself is restored at every boot by /etc/tmpfiles.d/systemd-resolve.conf,
+# because live-build empties /etc/resolv.conf after this hook has run.
+set -e
+
+rm -rf /run/systemd/resolve
+rm -f /etc/.resolv.conf.systemd-resolved.bak
+
+# The firewall names this user. If it did not exist the ruleset would fail to
+# load as a whole — and a default-deny firewall that fails to load is no
+# firewall at all.
+if ! getent passwd systemd-resolve >/dev/null; then
+	echo "E: no systemd-resolve user; 20-dns-output.nft would not load" >&2
+	exit 1
+fi
+
+systemctl enable systemd-resolved.service >/dev/null 2>&1
+echo "I: systemd-resolved enabled; DNS leaves this machine from its user alone"

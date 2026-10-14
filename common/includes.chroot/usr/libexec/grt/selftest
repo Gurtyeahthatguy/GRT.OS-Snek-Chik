@@ -27,10 +27,22 @@ echo "GRT OS self test — profile: $PROFILE"
 echo
 
 echo "network"
-listening=$(ss -tulpnH 2>/dev/null | grep -v '127.0.0.1\|::1' | grep -c . || true)
+# Loopback only is not listening to the network. systemd-resolved's stub, on
+# 127.0.0.53 and 127.0.0.54, is how every program asks for a name; nothing off
+# this machine can reach it.
+loopback='127\.0\.0\.(1|53|54)(%lo)?:|\[::1\]:'
+# A WireGuard tunnel has a UDP port of its own, opened by the kernel. It is not
+# a service: it answers nothing that is not signed by the one peer configured,
+# and the input chain lets in only the replies to what this machine sent. Said
+# by port, so a real service on the same machine still fails this.
+wgports=""
+command -v wg >/dev/null 2>&1 && wgports=$(wg show all listen-port 2>/dev/null | awk '{print $2}' | tr '\n' ' ')
+skip="$loopback"
+for p in $wgports; do skip="$skip|:$p( |$)"; done
+listening=$(ss -tulpnH 2>/dev/null | grep -vE "$skip" | grep -c . || true)
 [ "${listening:-0}" -eq 0 ] \
-	&& ok "no listening services (ss -tulpn is empty)" \
-	|| bad "listening services found" "$(ss -tulpnH 2>/dev/null | grep -v '127.0.0.1\|::1')"
+	&& ok "no listening services beyond the loopback (ss -tulpn)${wgports:+; WireGuard's own port $wgports answers only its peer}" \
+	|| bad "listening services found" "$(ss -tulpnH 2>/dev/null | grep -vE "$skip")"
 
 for chain in input forward output; do
 	if nft list chain inet grt "$chain" 2>/dev/null | grep -q 'policy drop'; then
@@ -39,6 +51,48 @@ for chain in input forward output; do
 		bad "firewall chain '$chain'" "policy is not drop, or the ruleset is not loaded"
 	fi
 done
+
+# DNS: one program sends it, and the firewall says so. Every rule in the output
+# chain that lets port 53 or 853 out must name systemd-resolved's user, or some
+# program can choose its own resolver and the choice made in the installer is a
+# suggestion. Read from the loaded ruleset, not from the files.
+dns_rules=$(nft list chain inet grt output 2>/dev/null | grep -E 'dport (53|853)\b')
+if [ -z "$dns_rules" ]; then
+	if [ "$PROFILE" = chik ] && [ ! -e /etc/nftables.d/20-dns-output.nft ]; then
+		ok "no DNS leaves this machine until a resolver is chosen"
+	else
+		bad "DNS" "no rule lets systemd-resolved send DNS, so nothing resolves"
+	fi
+elif echo "$dns_rules" | grep -qv 'skuid'; then
+	bad "DNS" "a rule lets any program send DNS: $(echo "$dns_rules" | grep -v skuid | head -1)"
+else
+	ok "only systemd-resolved may send DNS ($(echo "$dns_rules" | grep -c .) rule(s))"
+fi
+systemctl is-active --quiet systemd-resolved \
+	&& ok "systemd-resolved is running" \
+	|| bad "systemd-resolved" "not running: nothing resolves"
+[ "$(readlink /etc/resolv.conf)" = "../run/systemd/resolve/stub-resolv.conf" ] \
+	&& ok "/etc/resolv.conf points every program at the stub" \
+	|| bad "/etc/resolv.conf" "is $(readlink /etc/resolv.conf || echo 'not a link'), not resolved's stub"
+rstatus=$(resolvectl status 2>/dev/null)
+if echo "$rstatus" | grep -q "Fallback DNS"; then
+	bad "DNS fallback" "resolved would fall back to servers nobody chose: $(echo "$rstatus" | grep -A1 'Fallback DNS' | tr -s ' ' | tr '\n' ' ')"
+else
+	ok "no fallback resolver"
+fi
+echo "$rstatus" | grep -q -- "-LLMNR" && echo "$rstatus" | grep -q -- "-mDNS" \
+	&& ok "LLMNR and multicast DNS off" \
+	|| bad "LLMNR/mDNS" "resolved announces or asks names on the local network"
+if [ -r /etc/systemd/resolved.conf.d/50-grt-dns.conf ]; then
+	echo "$rstatus" | grep -q "+DNSOverTLS" \
+		&& ok "the chosen resolver is reached over TLS ($(sed -n 's/^DNS=\([^ ]*\).*/\1/p' /etc/systemd/resolved.conf.d/50-grt-dns.conf))" \
+		|| bad "DNS over TLS" "a resolver was chosen and resolved is not using TLS"
+fi
+if [ "$PROFILE" = chik ]; then
+	grep -qw '^wireguard' /proc/modules \
+		&& ok "WireGuard loaded before module loading closed" \
+		|| bad "WireGuard" "not loaded, and after boot it cannot be: no VPN could start"
+fi
 
 grep -q 'cloned-mac-address=random' /etc/NetworkManager/conf.d/00-grt-privacy.conf 2>/dev/null \
 	&& ok "MAC randomised per connection" \
@@ -229,8 +283,11 @@ grep -rqs "file:/usr/share/grt/pool" /etc/apt/sources.list.d/ \
 if apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list \
 	-o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 >/dev/null 2>&1
 then
+	# Both namings: the GRT releases' grt-read-0.1.2-linux-x86_64.deb and the
+	# Debian-style grt-tor-browser_15.0.25-1_amd64.deb GRT builds around the
+	# browsers.
 	grt_pkgs=$(find /usr/share/grt/pool -maxdepth 1 -name "grt-*.deb" -printf "%f\n" 2>/dev/null \
-		| sed "s/-[0-9].*//" | sort -u)
+		| sed -e "s/_.*//" -e "s/-[0-9].*//" | sort -u)
 	unresolvable=""
 	for pkg in $grt_pkgs; do
 		apt-get install -s --no-install-recommends -y "$pkg" >/dev/null 2>&1 \
@@ -242,13 +299,22 @@ then
 	else
 		bad "pool" "these do not resolve from the medium:$unresolvable"
 	fi
-	# And the Debian packages the manifest offers by name — the browser. Read
-	# from the manifest the installer reads, so this checks exactly what a
-	# person can tick, not a list kept somewhere else.
-	for pkg in $(awk '/^[[:space:]]*#/ { next } /^[[:space:]]*- id:/ { st = ""; d = "" }
-	                  /^[[:space:]]*state:/ { st = $2 } /^[[:space:]]*debian:/ { d = $2 }
-	                  st == "available" && d != "" { print d; d = "" }' \
-	             /usr/share/grt/installer/software.yaml 2>/dev/null); do
+	# And the Debian packages the manifest offers by name — Firefox, ClamAV,
+	# KeePassXC and the rest — for this system. Read from the manifest the
+	# installer reads, entry by entry the way the pool hook reads it, so this
+	# checks exactly what a person can tick, not a list kept somewhere else.
+	for pkg in $(awk -v prof="$PROFILE" '
+	                 function flush() {
+	                     if (st == "available" && d != "" && (p == "" || p == prof)) print d
+	                     st = ""; d = ""; p = ""
+	                 }
+	                 /^[[:space:]]*#/ { next }
+	                 /^  - id:/ || /^[a-z_]+:/ { flush(); next }
+	                 /^    state:/ { st = $2 }
+	                 /^    profile:/ { p = $2 }
+	                 /^    debian:/ { sub(/^    debian:[[:space:]]*/, ""); d = $0 }
+	                 END { flush() }' \
+	             /usr/share/grt/installer/software.yaml 2>/dev/null | tr ' ' '\n' | sort -u); do
 		if apt-get install -s --no-install-recommends -y "$pkg" >/dev/null 2>&1; then
 			ok "$pkg resolves from the pool offline"
 		else

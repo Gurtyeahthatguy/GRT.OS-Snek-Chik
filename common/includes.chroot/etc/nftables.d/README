@@ -1,13 +1,25 @@
 Files here are the exceptions to a default-deny firewall.
 
-Naming: <order>-<reason>-input.nft or <order>-<reason>-output.nft.
-One file per reason. Never combine two unrelated exceptions in one file — the
-point of this directory is that listing it answers "what may this machine talk
-to, and why" without reading any rules.
+Naming: <order>-<reason>-input.nft or <order>-<reason>-output.nft are rules
+read into the main table's input or output chain; <order>-<reason>-table.nft is
+a table of its own. One file per reason. Never combine two unrelated exceptions
+in one file — the point of this directory is that listing it answers "what may
+this machine talk to, and why" without reading any rules.
+
+Shipped with the system:
+  10-base-output.nft        HTTPS, NTP, and on Snek HTTP
+  20-dns-output.nft         Snek only: the network's resolver, plaintext, and
+                            only systemd-resolved may use it
 
 Written by the installer:
-  20-dns-output.nft         the resolver the user chose
-  30-vpn-output.nft         the VPN endpoint, plus the kill switch on Chik
+  20-dns-output.nft         the resolver chosen: DNS over TLS to it alone, or
+                            port 53 into the VPN tunnel alone, from
+                            systemd-resolved alone
+  30-vpn-output.nft         the VPN's server, so the tunnel can be built
+  31-vpn-killswitch-table.nft
+                            the kill switch: a chain that runs before the main
+                            one and drops everything not going into the tunnel.
+                            Always with a VPN on Chik, by default on Snek
   50-sentry-vt-output.nft   only if VirusTotal lookups were enabled
 
 Removing a file and running `systemctl reload nftables` removes the permission.

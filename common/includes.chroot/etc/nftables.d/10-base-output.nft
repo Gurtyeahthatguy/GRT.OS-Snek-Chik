@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: MIT
 # The enumerated egress set for a system nobody has configured yet.
-# The installer replaces this file according to the DNS and VPN choices.
+#
+# No DNS here. Name resolution has a file of its own, 20-dns-output.nft, which
+# lets systemd-resolved — and nothing else — send DNS, to wherever the resolver
+# chosen in the installer is. A program that tries its own DNS server, plaintext
+# or over TLS, is refused: the base file used to open ports 53 and 853 to every
+# process on the machine, which made the choice of resolver a suggestion.
 
-# DNS. Plain 53 is here because a live session has to resolve before the user
-# has picked a resolver; the installer removes it as soon as DoH or DoT is set.
-udp dport 53 accept
-tcp dport 53 accept
-tcp dport 853 accept  comment "DNS over TLS"
-
-tcp dport 443 accept  comment "HTTPS, and DNS over HTTPS"
+tcp dport 443 accept  comment "HTTPS"
 tcp dport 80 accept   comment "HTTP. Chik drops this; see profiles/chik"
 
 udp dport 123 accept  comment "NTP. A clock that is wrong breaks every TLS handshake"

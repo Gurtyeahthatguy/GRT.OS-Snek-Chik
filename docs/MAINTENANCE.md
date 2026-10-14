@@ -38,6 +38,13 @@ Test this by having the *other* person do a release, not by assuming they could.
 - Broken proprietary driver after a kernel bump (Snek only): the most common recurring failure
 - Flatpak runtime updates breaking the gaming overrides (Snek only)
 - Installer bugs, which arrive as data-loss reports and must be treated as such
+- The browsers in `packages/third-party.lock`: Tor Browser and Mullvad Browser release
+  roughly monthly, Brave every few weeks. A copy on the medium updates itself the first time
+  it is online — Tor Browser and Mullvad Browser by their own updaters, Brave through apt
+  from Brave's repository — but every release with an older pin hands its users a browser
+  with published holes until then. Each image release moves the pins: new version, URL and
+  sha256 in the lock, then `./scripts/fetch-third-party.sh`, which refuses a pin that its
+  publisher's signature does not vouch for
 
 The profile split keeps this at roughly 1.2× a single distribution rather than 2× — see
 [ARCHITECTURE.md](ARCHITECTURE.md). That ratio only holds if nobody adds a profile-specific

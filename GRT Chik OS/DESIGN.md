@@ -75,8 +75,12 @@ Everything in the common base, plus:
   firewall blocks all traffic rather than falling back to the clear. A silently leaking VPN is
   worse than no VPN, because the user believes they are covered.
 - **Brave is not offered.** It ships crypto and ads components; on a system whose entire
-  premise is that nothing talks to the outside unasked, that is disqualifying. Firefox
-  (hardened) and Tor Browser are the two options.
+  premise is that nothing talks to the outside unasked, that is disqualifying — and switching
+  them off by policy, as Snek does, leaves the code on the machine. Firefox (hardened), Tor
+  Browser and Mullvad Browser are the options. Mullvad Browser is the Tor Project's own
+  browser without the Tor network, made to be used behind a VPN: Tor Browser's protections
+  against fingerprinting for someone whose threat is tracking rather than a state, which is
+  exactly who Chik is for.
 - Tor Browser is still never the default handler — the same reasoning as on Snek.
 
 ## Persistence

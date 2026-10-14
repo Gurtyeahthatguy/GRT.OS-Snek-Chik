@@ -8,9 +8,11 @@
 # outbound by default. That means every dependency has to already be on the
 # medium.
 #
-# So: the eight .deb are staged here by build.sh, apt is asked to download what
-# they need without installing any of it, and the result is turned into a flat
-# apt repository the running system can install from with no network at all.
+# So: the GRT .deb files and the packages GRT builds around the third-party
+# browsers are staged here by build.sh, apt is asked to download what they and
+# the Debian programs the manifest names need, without installing any of it, and
+# the result is turned into a flat apt repository the running system can install
+# from with no network at all.
 #
 # WebKitGTK is in that set, and it is the reason this is a pool rather than a
 # preinstalled suite. It is a browser engine with a JIT — the one component that
@@ -45,15 +47,27 @@ apt-get update -qq
 # browser — read from the manifest itself, so the list is stated once. Only
 # entries marked available: a not_ready entry is a promise, not a package.
 MANIFEST=/usr/share/grt/installer/software.yaml
+PROFILE=$(cat /etc/grt-os/profile)
 debian=""
 if [ -r "$MANIFEST" ]; then
-	debian=$(awk '
+	# One record per entry: an entry is everything from its "  - id:" line to
+	# the next entry or category, and its fields are the lines indented four
+	# spaces under it. Reading line by line, as this used to, attributed a
+	# field to whichever entry happened to be open — fine while every entry
+	# was for both systems, wrong as soon as one said `profile: snek`.
+	# `debian:` may name several packages; each one is fetched.
+	debian=$(awk -v prof="$PROFILE" '
+		function flush() {
+			if (st == "available" && d != "" && (p == "" || p == prof)) print d
+			st = ""; d = ""; p = ""
+		}
 		/^[[:space:]]*#/ { next }
-		/^[[:space:]]*- id:/ { state = ""; deb = "" }
-		/^[[:space:]]*state:/ { state = $2 }
-		/^[[:space:]]*debian:/ { deb = $2 }
-		state == "available" && deb != "" { print deb; deb = "" }
-	' "$MANIFEST" | sort -u | tr '\n' ' ')
+		/^  - id:/ || /^[a-z_]+:/ { flush(); next }
+		/^    state:/ { st = $2 }
+		/^    profile:/ { p = $2 }
+		/^    debian:/ { sub(/^    debian:[[:space:]]*/, ""); d = $0 }
+		END { flush() }
+	' "$MANIFEST" | tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')
 fi
 [ -n "$debian" ] && echo "I: the manifest asks the pool for: $debian"
 
@@ -100,12 +114,17 @@ apt-get clean
 pool_count=$(find "$POOL" -maxdepth 1 -name '*.deb' | wc -l)
 echo "I: GRT pool: $pool_count packages, $(du -sh "$POOL" | cut -f1)"
 
-# The suite needs about sixty packages. An order of magnitude more means the pool
-# has picked up something that is not a dependency of it, which is how the apt
-# cache ended up in here once already.
-if [ "$pool_count" -gt 150 ]; then
-	echo "E: pool has $pool_count packages; the suite needs around 60." >&2
-	echo "   Something other than the suite's dependencies is being collected." >&2
+# A ceiling, measured rather than guessed. The suite alone needed about sixty
+# packages. With the browsers, ClamAV and its window, KeePassXC and Metadata
+# Cleaner, the build that added them counted 147 on Snek (625 MB) and 148 on
+# Chik (480 MB): fewer than the list suggests, because most of what they need
+# is already in the image. A fifth past that means the pool has picked up
+# something that is not a dependency of anything offered — which is how the
+# whole apt cache, kernel and compiler included, ended up in here once already.
+POOL_MEASURED=148
+if [ "$pool_count" -gt $((POOL_MEASURED + POOL_MEASURED / 5)) ]; then
+	echo "E: pool has $pool_count packages; the build that set this limit counted $POOL_MEASURED." >&2
+	echo "   Something other than the dependencies of what the installer offers is being collected." >&2
 	exit 1
 fi
 echo "I: nothing from it is installed; the installer does that on request"

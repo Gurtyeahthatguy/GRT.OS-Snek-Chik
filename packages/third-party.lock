@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# The programs on the medium that are neither GRT's nor Debian's, pinned.
+#
+# One line each:   name|systems|version|url|sha256|how the pin was checked
+#
+# The sha256 is what the build trusts: scripts/fetch-third-party.sh refuses a
+# file whose bytes differ, so two builds of the same commit carry the same
+# browsers, and an upstream that replaced a file under the same name would stop
+# the build rather than reach an image. The last field is how that sha256 was
+# established, and the fetch script checks it again every time:
+#
+#   pgp:FINGERPRINT   a detached signature beside the file (url.asc), made by
+#                     the key with this primary fingerprint
+#   apt:NAME          a package in a signed apt repository: the InRelease is
+#                     verified against the fingerprints pinned for NAME in the
+#                     fetch script, the Packages index against InRelease, and
+#                     the package against the index
+#
+# The URLs are the permanent ones. dist.torproject.org keeps only the last few
+# releases; archive.torproject.org keeps all of them, so a build of an old commit
+# can still find what that commit pinned.
+#
+# Updating one is a deliberate act: change the version, the url and the sha256
+# together, and run ./scripts/fetch-third-party.sh, which says whether the new
+# pin checks out against its signature before anything is built from it.
+
+tor-browser|snek chik|15.0.25|https://archive.torproject.org/tor-package-archive/torbrowser/15.0.25/tor-browser-linux-x86_64-15.0.25.tar.xz|37432d6f4d9b1f1190ba2cfbbd4ab9dad5ccd52c14aa47a21795d08273f4a165|pgp:EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
+mullvad-browser|snek chik|15.0.25|https://archive.torproject.org/tor-package-archive/mullvadbrowser/15.0.25/mullvad-browser-linux-x86_64-15.0.25.tar.xz|be553c915882a8e9adc6b484f51749ec38c21f454b59dd1f712b38bf0b42de0c|pgp:EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
+brave-browser|snek|1.97.56|https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/brave-browser_1.97.56_amd64.deb|30e4cb89db380567e6fcdaab7110a17d6250517e22860c6bdb02eadf8993b669|apt:brave
+brave-keyring|snek|1.20-1|https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-keyring/brave-keyring_1.20-1.deb|9ea8725ad4241e4d30bc31b0d5213c7ce24b1dcd5247875b2de1bcba8c4e9b00|apt:brave

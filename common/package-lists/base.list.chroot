@@ -18,6 +18,14 @@ firmware-linux-free
 iproute2
 kmod
 
+# The one thing on this system that sends DNS questions to the network. Every
+# program asks it on 127.0.0.53; the firewall lets nothing else send DNS
+# anywhere, naming its user; and it is what speaks DNS over TLS, with the
+# server's certificate checked, when a resolver is chosen in the installer.
+# Before it was here the image had nothing that could encrypt a lookup, and the
+# installer's resolver choice changed a firewall rule and nothing else.
+systemd-resolved
+
 # live-config Recommends these, and recommends are off, so they have to be named.
 #
 # user-setup is what creates the live account. Without it the image boots to a

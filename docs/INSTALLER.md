@@ -29,30 +29,34 @@ table.
 
 ```
 installer/
-├── core/                 partitioning, LUKS, copy, bootloader — profile-agnostic
-├── ui/                   gtk4-rs frontend, one page per decision
+├── core/                 the manifest, the plans, partitioning, LUKS, the copy, the
+│                         bootloader, the resolver, the VPN and the firewall files —
+│                         profile-agnostic, and where the tests are
+├── ui/                   gtk4-rs window, one page per decision
+├── snek/, chik/          the two programs, one per system
 └── manifests/
-    ├── snek.yaml
-    ├── chik.yaml
-    └── software.yaml     the office, antivirus and gaming entries
+    └── software.yaml     browsers, VPN providers, the suite, antivirus, tools, gaming
+packages/
+├── third-party.lock      the browsers that are neither GRT's nor Debian's, pinned
+└── grt-*/                the few files GRT wraps around them
 ```
 
-The manifest lists pages, options per page, and the note shown for each option. Adding a VPN
-provider is a manifest edit, not a code change.
+One manifest, filtered per system by a `profile:` field on the entries that belong to one of
+them. Adding a program or a VPN provider is a manifest edit, not a code change.
 
-```yaml
-# manifests/chik.yaml (excerpt)
-profile: chik
-pages:
-  - threat_model          # chik only
-  - browser
-  - vpn
-  - dns
-  - persistence
-  - gpu: { proprietary: false }   # page renders as information, not a choice
-  - office                # per-module checkboxes, driven by software.yaml
-  - antivirus             # GRT Sentry, VirusTotal off by default
-```
+The pages, in order: welcome, the threat model (Chik), programs, DNS, VPN, graphics drivers,
+the disk, the account, the summary, and the run. Every page but the summary can be skipped,
+and nothing is written until the run.
+
+Every choice is also a flag, for a system with no display and for the tests:
+
+    grt-software --install ID[,ID…]
+    grt-software --dns quad9|mullvad|cloudflare|vpn|network|custom [--dns-servers 'ADDR#NAME…']
+    grt-software --vpn-import FILE --vpn-provider mullvad|proton|wireguard
+                 [--kill-switch|--no-kill-switch] | --vpn-remove
+
+each printing the plan and changing nothing without `--execute`. It is the same plan the
+window shows and runs.
 
 ## Pages
 
@@ -63,30 +67,130 @@ installing, not from a forum thread afterwards.
 
 ### Browser
 
-| Option | Note shown to user | Snek | Chik |
+| Option | What is on the medium | Snek | Chik |
 |---|---|---|---|
-| Firefox | Hardened config, telemetry off | yes | yes |
-| Brave | Chromium-based, built-in blocking, ships its own crypto/ads components | yes | no |
-| Tor Browser | Not a system default browser — installed as a separate application | yes | yes |
+| Firefox ESR | Debian's package. Telemetry, studies, Pocket and sponsored content off by policy; DNS over HTTPS locked off, so it asks the system's resolver | yes | yes |
+| Tor Browser | The Tor Project's signed release, unchanged, inside `grt-tor-browser` | yes | yes |
+| Mullvad Browser | The Tor Project's signed release, unchanged, inside `grt-mullvad-browser` | yes | yes |
+| Brave | Brave's own `.deb` and keyring from Brave's signed repository, plus `grt-brave` | yes | no |
 
-Tor Browser must never be set as the default handler, on either system. Its protection depends
-on all users looking identical; using it as a general-purpose browser breaks that.
+All four install offline from the pool. Nothing is installed until it is ticked.
+
+**Where the third-party ones come from.** `packages/third-party.lock` pins each file by
+version, URL and sha256, and says how the pin was established. `scripts/fetch-third-party.sh`
+refuses a file whose bytes differ from the pin, and checks the publisher's signature every
+time: the Tor Browser Developers' key (`EF6E 286D DA85 EA2A 4BA7 DE68 4E2C 6E87 9329 8290`)
+for the two Tor Project tarballs, Brave's repository for Brave — the InRelease against
+Brave's pinned keys, the Packages index against InRelease, the package against the index.
+`scripts/build-wrappers.sh` then builds the GRT packages around them in the build container,
+with `SOURCE_DATE_EPOCH`, so two builds of one commit produce the same packages byte for byte.
+
+**Tor Browser and Mullvad Browser** are unpacked into `~/.local/share/grt/` the first time
+they start, because they update themselves in place and only a copy the user can write to can
+be updated. About 400 MB each, in memory on a live session. Tor Browser's `torrc` gets the
+setting its own connection page calls "this computer goes through a firewall" —
+`ReachableAddresses *:443`, and `*:80,*:443` on Snek — so tor picks relays the firewall lets
+it reach: measured, it bootstraps to 100% through the HTTPS exception alone. The cost is
+said on the page: bridges and Snowflake, which use other ports, are refused. Mullvad Browser
+looks names up itself, over HTTPS, at Mullvad's DNS, which its page also says.
+
+Tor Browser must never be the default handler, on either system. Its protection depends on all
+users looking identical; using it as a general-purpose browser breaks that. Its menu entry
+names no MIME type, so nothing registers it for links.
+
+**Brave** is offered on Snek only. `grt-brave` adds a managed policy that turns off the
+wallet, Rewards and their ads, the VPN, Leo, Brave News, Talk, Tor windows, the usage pings
+(P3A, stats), Web Discovery and Chromium's metrics, and sets DNS over HTTPS off so it asks the
+system's resolver like Firefox does. It also adds Brave's repository as an apt source, with
+`Signed-By`, so apt keeps Brave updated — a Chromium-based browser that stops being updated
+has known holes within weeks — and removes the copy of Brave's key that `brave-keyring` puts
+in `/etc/apt/trusted.gpg.d`, where it would be trusted for Debian's repositories too.
+
+**Which one opens a link.** `/etc/xdg/mimeapps.list` names Firefox ESR first and Brave second,
+and the first one installed wins. Before it, the alphabet decided: installing Brave beside
+Firefox made Brave the browser for every link on the desktop, because `brave-browser.desktop`
+sorts before `firefox-esr.desktop`, and Brave's package registers itself as `x-www-browser` at
+priority 201 against Firefox's 70. Measured in a booted image, and said nowhere on the page.
+`grt-brave` now sets `x-www-browser` back to Firefox where Firefox is installed, as a manual
+choice, which Brave's own upgrades leave alone.
+
+Brave's own AppArmor profile is `flags=(unconfined)`: it exists to allow user namespaces on
+Ubuntu, not to confine anything. Brave, like the two Tor Project browsers and Firefox, relies
+on its own sandbox. None of the four is confined by AppArmor on these systems, and the page
+does not claim otherwise.
 
 ### VPN
-Proton · Mullvad · None. "None" is a first-class option, not a hidden one.
 
-On Chik, selecting a provider also installs a kill switch: if the tunnel drops, the firewall
-blocks all traffic rather than falling back to the clear. On Snek the kill switch is offered
-and defaults on.
+None · Mullvad · Proton · another WireGuard provider. "None" is a first-class option, not a
+hidden one. When a VPN is already set up, the page offers to keep it, and does by default:
+reopening the installer to add a program must not take a VPN away.
+
+Each provider hands its customers a WireGuard configuration file; the page says where to get
+it, shown and selectable but never opened — the installer does not go to the network on
+anyone's behalf. The file picked is read and checked on the page, not on the last one: a
+private key, a peer, an endpoint given as an address (a name would have to be resolved
+outside the tunnel, telling the network which VPN this is), and `AllowedIPs = 0.0.0.0/0`.
+It is imported into NetworkManager as the connection `grt-vpn`, interface `grt-vpn`, started
+at every boot. The private key goes from the file to NetworkManager's keyfile, root's, mode
+0600, through a staging copy in `/run/grt` created 0600 and removed after the import; it never
+passes through a command line or the answer file.
+
+The providers' own apps are not on the medium. Each runs a service as root that rewrites the
+firewall and the DNS configuration by itself, and on these systems the firewall is the point.
+
+**The kill switch** is mandatory on Chik and on by default on Snek, where it can be unticked
+and the page says what that costs. It is `31-vpn-killswitch-table.nft`: a table of its own
+whose output chain runs at `priority filter - 10`, before the main one, with policy drop. It
+lets out the loopback, the tunnel, the tunnel's own packets to its server, DHCP and IPv6
+neighbour discovery — nothing else, including connections already open, which would otherwise
+carry on outside the tunnel with their destinations in the clear.
+
+It replaced two rules at the end of the main output chain, and the reason is worth keeping:
+nftables stops at the first accept, the main chain accepts HTTPS a few lines earlier, and so
+the old kill switch was never reached by a single web request. It was a comment that said
+"kill switch".
+
+Measured by `scripts/test-catalog.py`, with a WireGuard server in a network namespace inside
+the guest: through the tunnel the server answers; with the tunnel taken down, the same server
+outside the tunnel and the internet both refuse the connection, and the kill switch logs what
+it dropped. On Snek with the kill switch off, the same probe gets through — so the refusal is
+the kill switch's.
+
+On Chik, `kernel.modules_disabled=1` closes module loading once the boot is done, so WireGuard
+is loaded at boot whether or not a VPN is set up; otherwise a VPN chosen later in a session
+could never start.
 
 ### DNS
-System default · Proton · Mullvad · Quad9 · Cloudflare · custom. Each entry states who operates
-the resolver and what their logging policy claims. DoH or DoT enabled whichever is picked.
 
-**Not built.** The page states that names go to the network's server in plaintext, and offers
-no resolver: the image has nothing that speaks DNS over TLS, and an earlier version that let a
-resolver be picked changed a firewall rule and nothing else, while the answer file recorded the
-lookups as encrypted. It returns with systemd-resolved doing DoT and a test on a real network.
+Quad9 · Mullvad · Cloudflare · your own · the VPN's resolver · the network's resolver (Snek
+only). Each states who operates it and what they say they keep, written as a claim.
+
+systemd-resolved is the one program on these systems that sends DNS to the network. Every
+other program asks it at 127.0.0.53, and the firewall lets no other process send DNS anywhere:
+every rule for port 53 or 853 names resolved's user (`meta skuid "systemd-resolve"`). A
+program that tries a resolver of its own choosing is refused and logged — measured, for port
+53 and for Quad9's DoT port alike.
+
+An encrypted resolver is DNS over TLS, strict: `DNSOverTLS=yes` refuses to fall back to
+plaintext, where "opportunistic" would do exactly that for anyone able to make TLS fail. The
+server's certificate is checked against its name — measured: a resolver given the right
+address and the wrong name resolves nothing. NetworkManager is told `dns=none` for these, so
+the network's own servers never reach resolved. `FallbackDNS=` is empty, so a system whose
+resolver is unreachable resolves nothing rather than asking someone nobody chose; LLMNR and
+multicast DNS are off.
+
+The VPN's resolver is plaintext DNS, allowed only into the tunnel interface, which encrypts
+it; with the tunnel down nothing resolves. The network's resolver is plaintext on port 53, and
+the page says anyone on the network can read every name looked up.
+
+Snek starts with the network's resolver. **Chik starts with none**: it puts nothing on the wire
+in plaintext, so until a resolver is chosen no name resolves, and the installer does not choose
+one for anyone — not even when it is reopened only to add a program. A network that wants a
+sign-in page first (hotels, trains) cannot be used with an encrypted resolver; the page says so.
+
+Measured by `scripts/test-catalog.py` with a capture taken on the host side of the guest's
+network card: after `--dns quad9`, not one packet to port 53 leaves the machine, and DNS over
+TLS goes to Quad9's addresses and nowhere else.
 
 ### GPU drivers
 
@@ -229,6 +333,34 @@ Where the key goes matters more than whether it is asked:
 This is the general rule, not a Sentry special case: **the answer file records that a secret
 was provided, never the secret.** Any future GRT application that needs a credential follows
 the same path.
+
+### ClamAV and ClamTk
+
+ClamAV is a second opinion of a different kind: Sentry looks at behaviour, integrity and, if
+asked, VirusTotal; ClamAV matches files against a database of known malware. It comes as
+`clamav` with `clamav-freshclam`, in one transaction: a scanner without the service that keeps
+its signatures current is a scanner that never learns anything new.
+
+The signatures are not on the medium. They change every day, and an image carrying
+yesterday's would be a build that cannot be reproduced tomorrow. Once connected, freshclam
+fetches them — about 200 MB — through the HTTPS exception and then checks every hour, as a
+background service; until then ClamAV scans nothing, and the page says so. freshclam runs
+under Debian's AppArmor profile for it. Measured: the signatures arrive through the firewall,
+and clamscan finds the EICAR test file and passes a clean one.
+
+On a live system with encrypted persistence the programs come back at every boot but
+`/var/lib/clamav` does not, so freshclam downloads the signatures again after each boot.
+
+ClamTk is its window. It wants a cron daemon to schedule scans, and plain cron — what apt would
+pick — is one more daemon running all day; `systemd-cron` turns crontabs into systemd timers
+instead, and is installed with it.
+
+### Tools
+
+| Option | Note shown to user |
+|---|---|
+| KeePassXC | Password manager, one encrypted file you choose where to keep. `keepassxc-minimal`: no network features, no browser integration |
+| Metadata Cleaner | Removes author, GPS position, camera and software metadata from photos, documents and audio before they are shared, with mat2 |
 
 ### Other GRT line applications
 

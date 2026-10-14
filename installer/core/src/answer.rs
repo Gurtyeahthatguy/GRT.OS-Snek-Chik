@@ -10,7 +10,8 @@
 //! records *that* a credential was supplied; the credential itself goes to the
 //! program that needs it, with its own permissions.
 
-use crate::firewall::{Choices, Dns, Profile, Vpn};
+use crate::dns::{Protection, Resolver};
+use crate::firewall::Profile;
 use std::fmt::Write as _;
 
 /// A credential the person supplied during installation.
@@ -51,11 +52,24 @@ impl std::fmt::Display for Secret {
     }
 }
 
+/// The VPN as the record states it: who, and whether the kill switch is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VpnRecord {
+    pub provider: String,
+    pub kill_switch: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct Answers {
     pub os_name: String,
-    pub choices: Choices,
-    pub browser: String,
+    pub profile: Profile,
+    /// None: no resolver chosen; nothing resolves.
+    pub dns: Option<Resolver>,
+    pub vpn: Option<VpnRecord>,
+    /// Sentry's VirusTotal lookups.
+    pub virustotal: bool,
+    /// The browsers installed, by name, or empty.
+    pub browsers: Vec<String>,
     pub proprietary_gpu_driver: bool,
     pub persistence: bool,
     /// Module ids the person chose.
@@ -77,34 +91,54 @@ pub fn render(a: &Answers) -> String {
     writeln!(o, "# world-readable on purpose: it is only useful if you can read it.").unwrap();
     writeln!(o).unwrap();
     writeln!(o, "os: {}", yaml_str(&a.os_name)).unwrap();
-    writeln!(o, "profile: {}", match a.choices.profile {
-        Profile::Snek => "snek",
-        Profile::Chik => "chik",
-    }).unwrap();
+    writeln!(o, "profile: {}", a.profile.name()).unwrap();
     writeln!(o).unwrap();
-    writeln!(o, "browser: {}", yaml_str(&a.browser)).unwrap();
+    if a.browsers.is_empty() {
+        writeln!(o, "browsers: []").unwrap();
+    } else {
+        writeln!(o, "browsers:").unwrap();
+        for b in &a.browsers {
+            writeln!(o, "  - {}", yaml_str(b)).unwrap();
+        }
+    }
     writeln!(o, "proprietary_gpu_driver: {}", a.proprietary_gpu_driver).unwrap();
     writeln!(o, "persistence: {}", a.persistence).unwrap();
     writeln!(o).unwrap();
 
+    // `encrypted` says whether someone on the network can read the names, and
+    // it is true for the tunnel only because the tunnel is: the VPN provider
+    // still sees them, which `protection` makes plain.
     writeln!(o, "dns:").unwrap();
-    writeln!(o, "  resolver: {}", yaml_str(a.choices.dns.label())).unwrap();
-    writeln!(o, "  encrypted: {}", !matches!(a.choices.dns, Dns::SystemDefault)).unwrap();
+    match &a.dns {
+        None => {
+            writeln!(o, "  choice: none").unwrap();
+            writeln!(o, "  resolver: null   # nothing resolves until one is chosen").unwrap();
+        }
+        Some(d) => {
+            writeln!(o, "  choice: {}", d.id()).unwrap();
+            writeln!(o, "  resolver: {}", yaml_str(&d.label())).unwrap();
+            writeln!(o, "  protection: {}", match d.protection() {
+                Protection::None => "none",
+                Protection::Tls => "dns-over-tls",
+                Protection::Tunnel => "vpn-tunnel",
+            }).unwrap();
+            writeln!(o, "  encrypted: {}", d.protection() != Protection::None).unwrap();
+        }
+    }
     writeln!(o).unwrap();
 
     writeln!(o, "vpn:").unwrap();
-    match &a.choices.vpn {
-        Vpn::None => writeln!(o, "  provider: null").unwrap(),
-        Vpn::Provider { name, .. } => {
-            writeln!(o, "  provider: {}", yaml_str(name)).unwrap();
-            writeln!(o, "  kill_switch: {}",
-                     crate::firewall::kill_switch_required(a.choices.profile)).unwrap();
+    match &a.vpn {
+        None => writeln!(o, "  provider: null").unwrap(),
+        Some(v) => {
+            writeln!(o, "  provider: {}", yaml_str(&v.provider)).unwrap();
+            writeln!(o, "  kill_switch: {}", v.kill_switch).unwrap();
         }
     }
     writeln!(o).unwrap();
 
     writeln!(o, "sentry:").unwrap();
-    writeln!(o, "  virustotal: {}", a.choices.virustotal).unwrap();
+    writeln!(o, "  virustotal: {}", a.virustotal).unwrap();
     writeln!(o).unwrap();
 
     writeln!(o, "software:").unwrap();
@@ -139,13 +173,11 @@ mod tests {
     fn answers() -> Answers {
         Answers {
             os_name: "GRT Chik OS".into(),
-            choices: Choices {
-                profile: Profile::Chik,
-                dns: Dns::Quad9,
-                vpn: Vpn::Provider { name: "Mullvad".into(), endpoint: "1.2.3.4".into(), port: 51820 },
-                virustotal: true,
-            },
-            browser: "Firefox".into(),
+            profile: Profile::Chik,
+            dns: Some(Resolver::Quad9),
+            vpn: Some(VpnRecord { provider: "Mullvad".into(), kill_switch: true }),
+            virustotal: true,
+            browsers: vec!["Firefox ESR".into(), "Tor Browser".into()],
             proprietary_gpu_driver: false,
             persistence: true,
             software: vec!["grt-read".into(), "grt-sentry".into()],
@@ -179,17 +211,37 @@ mod tests {
     fn the_file_records_what_was_chosen() {
         let out = render(&answers());
         for expected in ["profile: chik", "resolver: \"Quad9\"", "encrypted: true",
+                         "choice: quad9", "protection: dns-over-tls",
                          "provider: \"Mullvad\"", "kill_switch: true",
-                         "virustotal: true", "- grt-read", "persistence: true"] {
+                         "virustotal: true", "- grt-read", "persistence: true",
+                         "- \"Tor Browser\""] {
             assert!(out.contains(expected), "missing from the answer file: {expected}");
         }
     }
 
     #[test]
-    fn the_system_default_resolver_is_recorded_as_unencrypted() {
+    fn the_network_resolver_is_recorded_as_unencrypted() {
         let mut a = answers();
-        a.choices.dns = Dns::SystemDefault;
-        assert!(render(&a).contains("encrypted: false"));
+        a.dns = Some(Resolver::Network);
+        let out = render(&a);
+        assert!(out.contains("encrypted: false"));
+        assert!(out.contains("protection: none"));
+    }
+
+    #[test]
+    fn the_vpn_resolver_says_what_protects_it() {
+        let mut a = answers();
+        a.dns = Some(Resolver::Vpn);
+        assert!(render(&a).contains("protection: vpn-tunnel"));
+    }
+
+    #[test]
+    fn no_resolver_is_recorded_as_none_not_as_a_default() {
+        let mut a = answers();
+        a.dns = None;
+        let out = render(&a);
+        assert!(out.contains("choice: none"));
+        assert!(!out.contains("encrypted: true"));
     }
 
     #[test]

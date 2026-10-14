@@ -21,10 +21,13 @@ GRT `.deb` packages, branding, and reproducible CI. See [docs/ROADMAP.md](docs/R
 | Proprietary GPU drivers | Optional, explicit choice | Never installed |
 | Priority order | Security > OpSec > Gaming > Ease > Light | Security > OpSec > Ease > Light |
 | Unprivileged user namespaces | Enabled (Flatpak needs them) | Disabled |
-| Browsers offered | Firefox · Brave · Tor Browser | Firefox (hardened) · Tor Browser |
+| Browsers offered | Firefox · Tor Browser · Mullvad Browser · Brave | Firefox (hardened) · Tor Browser · Mullvad Browser |
 | Persistence | Live-first, optional LUKS | Live-first, optional LUKS, harder warnings |
 | RAM wipe on shutdown | No | Yes |
-| GRT suite | Preinstalled | Preinstalled |
+| GRT suite | On the medium, installed per program when chosen | On the medium, installed per program when chosen |
+| DNS | The network's, or DNS over TLS when chosen | None until chosen; DNS over TLS or through the VPN |
+| VPN | WireGuard file from any provider, kill switch on by default | Same, kill switch mandatory |
+| Antivirus offered | GRT Sentry · ClamAV · ClamTk | GRT Sentry · ClamAV · ClamTk |
 | Licence (own components) | MIT | MIT |
 
 Neither is Tails. Neither aims at anonymity against a state-level adversary.

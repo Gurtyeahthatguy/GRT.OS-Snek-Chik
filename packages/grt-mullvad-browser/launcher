@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Starts Mullvad Browser, unpacking it into the home directory the first time.
+#
+# Unpacked rather than run from /usr for the same reason as Tor Browser: it
+# updates itself in place, and only a copy its user can write to can be
+# updated. The copy on the medium is the one the build verified.
+set -eu
+
+share=/usr/share/grt-mullvad-browser
+data="${XDG_DATA_HOME:-$HOME/.local/share}/grt/mullvad-browser"
+start="$data/mullvad-browser/Browser/start-mullvad-browser"
+
+if [ ! -x "$start" ]; then
+	set -- "$share"/mullvad-browser-linux-x86_64-*.tar.xz "$@"
+	tarball="$1"
+	shift
+	[ -r "$tarball" ] || { echo "grt-mullvad-browser: no tarball in $share" >&2; exit 1; }
+	mkdir -p "$data"
+	tmp="$(mktemp -d "$data/.unpack.XXXXXX")"
+	trap 'rm -rf "$tmp"' EXIT
+	tar -C "$tmp" -xJf "$tarball"
+	mv "$tmp/mullvad-browser" "$data/mullvad-browser"
+	rmdir "$tmp"
+	trap - EXIT
+fi
+
+cd "$data/mullvad-browser"
+exec ./Browser/start-mullvad-browser "$@"

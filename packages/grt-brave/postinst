@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+set -e
+[ "$1" = configure ] || exit 0
+
+# brave-keyring, configured before this package, found no source naming its
+# keyring and so put the key in /etc/apt/trusted.gpg.d, where apt trusts it for
+# every repository. The source this package ships names it with Signed-By, which
+# is what brave-keyring itself checks for on its next upgrade; this is the same
+# removal it would make then, made now.
+rm -f /etc/apt/trusted.gpg.d/brave-browser-release.gpg
+
+# Brave registers itself as x-www-browser at priority 201, well above Firefox
+# ESR's 70, so installing it beside Firefox would quietly make it the browser
+# programs reach for. Where Firefox is installed it stays the one; a manual
+# choice survives Brave's own upgrades, which re-register it every time.
+if update-alternatives --list x-www-browser 2>/dev/null | grep -qx /usr/bin/firefox-esr; then
+	update-alternatives --set x-www-browser /usr/bin/firefox-esr >/dev/null
+fi
+if update-alternatives --list gnome-www-browser 2>/dev/null | grep -qx /usr/bin/firefox-esr; then
+	update-alternatives --set gnome-www-browser /usr/bin/firefox-esr >/dev/null
+fi
+exit 0

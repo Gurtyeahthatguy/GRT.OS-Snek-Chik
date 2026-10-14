@@ -1,0 +1,15 @@
+Package: grt-brave
+Version: @VERSION@-1
+Architecture: all
+Maintainer: GRT Project <grt@localhost>
+Installed-Size: @SIZE@
+Depends: brave-browser (>= @VERSION@), brave-keyring
+Section: web
+Priority: optional
+Homepage: https://brave.com/linux/
+Description: Brave, with its wallet, rewards, VPN and AI switched off by policy
+ Brave from Brave's own signed repository, as Brave publishes it, plus two
+ files: a managed policy that switches off what GRT Snek OS would not ship
+ itself — the crypto wallet, Rewards and its ads, the VPN, Leo, Brave News,
+ Tor windows, usage pings and Web Discovery — and the source line that lets
+ apt keep Brave updated from Brave's repository.

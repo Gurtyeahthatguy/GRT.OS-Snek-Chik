@@ -14,11 +14,15 @@
 
 use grt_installer_core::answer::Secret;
 use grt_installer_core::disk::{self, Disk};
+use grt_installer_core::dns::Resolver;
 use grt_installer_core::execute::Mode;
-use grt_installer_core::firewall::{self, Choices, Dns, Profile, Vpn};
+use grt_installer_core::firewall::Profile;
 use grt_installer_core::install::{self, Credentials, Outcome};
-use grt_installer_core::manifest::{Manifest, State};
+use grt_installer_core::manifest::{Entry, Manifest, State};
+use grt_installer_core::network::{self, Choices, VpnChoice};
 use grt_installer_core::target::{self, Layout};
+use grt_installer_core::{record, vpn};
+use std::path::PathBuf;
 use gtk::glib;
 use gtk::prelude::*;
 use std::cell::RefCell;
@@ -51,11 +55,27 @@ pub struct Options {
     pub page: Option<String>,
 }
 
+/// The VPN page's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum VpnPick {
+    /// The VPN already set up stays. Offered only when there is one, and
+    /// chosen by default then: reopening the installer to add a program must
+    /// not take a VPN away.
+    Keep,
+    None,
+    /// A provider's id from the manifest.
+    Provider(String),
+}
+
 struct Setup {
-    dns: Dns,
-    vpn_name: String,
-    vpn_endpoint: String,
-    vpn_port: String,
+    /// None until a resolver is chosen, which on Chik is the state a fresh
+    /// system is in: nothing resolves, and nothing is chosen for anyone.
+    dns: Option<Resolver>,
+    /// What was typed for "your own resolver", as ADDR#NAME.
+    custom_dns: String,
+    vpn: VpnPick,
+    vpn_file: Option<PathBuf>,
+    kill_switch: bool,
     virustotal: bool,
     disk: Option<usize>,
     encrypt: bool,
@@ -69,16 +89,29 @@ struct Setup {
     chosen: BTreeSet<String>,
 }
 
-impl Default for Setup {
-    fn default() -> Self {
+impl Setup {
+    /// The page's state, starting from the machine's own.
+    fn new(profile: Profile) -> Self {
+        let now = network::current(profile);
         Self {
-            // The system default is what the machine does already, and the page
-            // says what it costs rather than choosing for the person.
-            dns: Dns::SystemDefault,
-            vpn_name: String::new(),
-            vpn_endpoint: String::new(),
-            vpn_port: "51820".into(),
-            virustotal: false,
+            custom_dns: match &now.dns {
+                Some(r @ Resolver::Custom { .. }) => {
+                    let servers: Vec<String> = r
+                        .servers()
+                        .iter()
+                        .map(|(ip, n)| format!("{ip}#{n}"))
+                        .collect();
+                    servers.join(" ")
+                }
+                _ => String::new(),
+            },
+            dns: now.dns,
+            vpn: if now.vpn_provider.is_some() { VpnPick::Keep } else { VpnPick::None },
+            vpn_file: None,
+            // On by default on both systems. On Chik the box cannot be
+            // unticked; on Snek it can, and the page says what that costs.
+            kill_switch: true,
+            virustotal: now.virustotal,
             disk: None,
             encrypt: false,
             discard: false,
@@ -91,33 +124,55 @@ impl Default for Setup {
             chosen: BTreeSet::new(),
         }
     }
-}
 
-impl Setup {
-    /// The choices as the rule generator wants them.
-    fn choices(&self, profile: Profile) -> Choices {
-        let endpoint = self.vpn_endpoint.trim();
-        Choices {
-            profile,
-            dns: self.dns.clone(),
-            vpn: if endpoint.is_empty() {
-                Vpn::None
-            } else {
-                Vpn::Provider {
-                    name: if self.vpn_name.trim().is_empty() {
-                        "VPN".to_string()
-                    } else {
-                        self.vpn_name.trim().to_string()
-                    },
-                    endpoint: endpoint.to_string(),
-                    // An unparseable port is WireGuard's, which is what almost
-                    // every provider uses, rather than a refusal in a field
-                    // somebody left half-typed.
-                    port: self.vpn_port.trim().parse().unwrap_or(51820),
+    /// The choices as the network plan wants them, or why they cannot be made:
+    /// a provider picked with no file, or a file that is not a usable one.
+    fn choices(&self, profile: Profile, manifest: &Manifest) -> Result<Choices, String> {
+        let vpn = match &self.vpn {
+            VpnPick::Keep => VpnChoice::Keep,
+            VpnPick::None => VpnChoice::None,
+            VpnPick::Provider(id) => {
+                let entry = manifest
+                    .vpn_for_profile(profile.name())
+                    .find(|e| &e.id == id)
+                    .ok_or_else(|| format!("{id} is not in the manifest"))?;
+                let file = self
+                    .vpn_file
+                    .clone()
+                    .ok_or_else(|| format!("{}: no WireGuard file chosen yet", entry.name))?;
+                let text = std::fs::read_to_string(&file)
+                    .map_err(|e| format!("{}: {e}", file.display()))?;
+                let tunnel = vpn::parse(&text).map_err(|e| e.to_string())?;
+                VpnChoice::Import {
+                    provider: entry.name.clone(),
+                    file,
+                    tunnel,
+                    kill_switch: self.kill_switch,
                 }
-            },
-            virustotal: self.virustotal,
+            }
+        };
+        let dns = match &self.dns {
+            Some(Resolver::Custom { .. }) => Some(Resolver::custom(&self.custom_dns)?),
+            other => other.clone(),
+        };
+        Ok(Choices { profile, dns, vpn, virustotal: self.virustotal })
+    }
+
+    /// The manifest entries to install: the programs ticked, and what the
+    /// chosen VPN provider needs.
+    fn entries<'a>(&self, manifest: &'a Manifest, profile: &'a str) -> Vec<&'a Entry> {
+        let mut v: Vec<&Entry> = manifest
+            .for_profile(profile)
+            .filter(|e| self.chosen.contains(&e.id))
+            .collect();
+        if let VpnPick::Provider(id) = &self.vpn {
+            if let Some(e) = manifest.vpn_for_profile(profile).find(|e| &e.id == id) {
+                if !e.apt_packages().is_empty() && !record::is_installed(e) {
+                    v.push(e);
+                }
+            }
         }
+        v
     }
 }
 
@@ -188,18 +243,10 @@ fn css() {
     }
 }
 
-/// The branding's profile name as the rule generator spells it.
+/// The branding's profile name as the network code spells it.
 fn fw_profile(profile: &str) -> Profile {
-    if profile == "chik" {
-        Profile::Chik
-    } else {
-        Profile::Snek
-    }
+    Profile::from_name(profile)
 }
-
-/// Where an exception file goes. The base ruleset includes this directory, so
-/// a file appearing here is a rule the next reload will apply.
-const NFT_DIR: &str = "/etc/nftables.d";
 
 fn heading(text: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
@@ -232,7 +279,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     let setup = Rc::new(RefCell::new(Setup {
         encrypt: w.branding.encrypt_by_default,
         hostname: w.branding.profile.to_string(),
-        ..Default::default()
+        ..Setup::new(fw_profile(w.branding.profile))
     }));
 
     // The window's own icon, in the task bar and the alt-tab list. GTK finds it
@@ -270,7 +317,8 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         stack.add_named(&threat_page(), Some("threat"));
     }
     stack.add_named(&software_page(&w, setup.clone()), Some("software"));
-    stack.add_named(&firewall_page(&w, setup.clone()), Some("firewall"));
+    stack.add_named(&dns_page(&w, setup.clone()), Some("dns"));
+    stack.add_named(&vpn_page(&w, setup.clone(), &window), Some("vpn"));
     stack.add_named(&gpu_page(&w), Some("gpu"));
     stack.add_named(&target_page(&w, setup.clone()), Some("target"));
     stack.add_named(&account_page(setup.clone()), Some("account"));
@@ -293,9 +341,9 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     nav.append(&next);
 
     let order: Vec<&'static str> = if w.branding.profile == "chik" {
-        vec!["welcome", "threat", "software", "firewall", "gpu", "target", "account", "summary", "run"]
+        vec!["welcome", "threat", "software", "dns", "vpn", "gpu", "target", "account", "summary", "run"]
     } else {
-        vec!["welcome", "software", "firewall", "gpu", "target", "account", "summary", "run"]
+        vec!["welcome", "software", "dns", "vpn", "gpu", "target", "account", "summary", "run"]
     };
     let move_by = {
         let stack = stack.clone();
@@ -343,7 +391,10 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     if let Some(path) = opts.screenshot.clone() {
         let window = window.clone();
         let app = app.clone();
-        glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || {
+        // Long enough for a first frame on a slow display. At 900 ms a
+        // headless Broadway session rendered one page in three and printed
+        // "nothing to render" for the rest.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(2500), move || {
             save_png(&window, &path);
             app.quit();
         });
@@ -471,65 +522,63 @@ fn software_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
     let p = page();
     p.append(&heading("Programs"));
     p.append(&body(
-        "The first GRT program you pick brings WebKitGTK and eighteen other \
-         packages from the medium — a browser engine, on a system that forbids \
-         runtime code generation everywhere else. That is the suite's \
-         architecture, and it is said here rather than after the fact. Pick none \
-         and none of it arrives. Firefox, at the top, is the system's browser; \
-         nothing here needs the network unless its note says so.",
+        "Every program is a separate choice, and every one is on this medium: \
+         nothing here needs the network to install unless its note says so. \
+         The first GRT program you pick brings WebKitGTK and eighteen other \
+         packages with it — a browser engine, on a system that forbids runtime \
+         code generation everywhere else. That is the suite's architecture, and \
+         it is said here rather than after the fact.",
     ));
 
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
         .build();
-    list.add_css_class("boxed-list");
 
-    for entry in w.manifest.for_profile(w.branding.profile) {
-        let row = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .margin_top(8)
-            .margin_bottom(8)
-            .margin_start(8)
-            .margin_end(8)
-            .build();
-        let ready = entry.state == State::Available;
-        let check = gtk::CheckButton::with_label(&entry.name);
-        check.set_sensitive(ready);
-        if !ready {
-            // Red alone is not enough: the word is here too, and the control is
-            // disabled, so the state survives colour blindness and a screen
-            // reader both.
-            let tag = gtk::Label::new(Some("not ready"));
-            tag.set_xalign(0.0);
-            tag.add_css_class("grt-warn");
-            row.append(&check);
-            row.append(&tag);
-        } else {
-            row.append(&check);
+    // The sections in the order the manifest gives them, each under its own
+    // heading, so a browser is not looked for among the spreadsheets.
+    let sections: [(&str, &[Entry]); 6] = [
+        ("Browsers", &w.manifest.browser),
+        ("GRT office suite", &w.manifest.office),
+        ("Reading", &w.manifest.reading),
+        ("Antivirus", &w.manifest.antivirus),
+        ("Tools", &w.manifest.tools),
+        ("Gaming", &w.manifest.gaming),
+    ];
+    for (title, entries) in sections {
+        let shown: Vec<&Entry> = entries
+            .iter()
+            .filter(|e| e.profile.as_deref().is_none_or(|p| p == w.branding.profile))
+            .collect();
+        if shown.is_empty() {
+            continue;
         }
-        if !entry.note.is_empty() {
-            let n = body(&entry.note);
-            n.add_css_class("dim-label");
-            row.append(&n);
+        let h = gtk::Label::new(Some(title));
+        h.set_xalign(0.0);
+        h.add_css_class("grt-step");
+        h.set_margin_top(8);
+        list.append(&h);
+        for entry in shown {
+            list.append(&program_row(entry, setup.clone()));
         }
-        if entry.flatpak.is_some() {
-            let n = body("Needs the network: this one is a Flatpak, not on the medium.");
-            n.add_css_class("grt-warn");
-            row.append(&n);
-        }
+    }
 
-        let id = entry.id.clone();
+    let vt = gtk::CheckButton::with_label(
+        "Let GRT Sentry look hashes up at VirusTotal (sends a hash of each unknown file)",
+    );
+    vt.set_active(setup.borrow().virustotal);
+    vt.set_margin_top(10);
+    list.append(&vt);
+    let vt_note = body(
+        "Off unless you turn it on, and it only matters if Sentry is installed. \
+         Everything else Sentry does — hashing, the process and socket monitor, \
+         offline GeoIP — needs no network at all.",
+    );
+    vt_note.add_css_class("dim-label");
+    list.append(&vt_note);
+    {
         let setup = setup.clone();
-        check.connect_toggled(move |c| {
-            let mut s = setup.borrow_mut();
-            if c.is_active() {
-                s.chosen.insert(id.clone());
-            } else {
-                s.chosen.remove(&id);
-            }
-        });
-        list.append(&row);
+        vt.connect_toggled(move |c| setup.borrow_mut().virustotal = c.is_active());
     }
 
     p.append(
@@ -541,89 +590,328 @@ fn software_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
     p
 }
 
-fn firewall_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
-    let p = page();
-    p.append(&heading("Where this machine may talk"));
-    p.append(&body(
-        "Both directions are refused by default, and every exception is a file of \
-         its own. These choices write those files; until they do, the image has \
-         only the base one.",
-    ));
-
-    p.append(&body("Name resolution"));
-    // There is no choice of resolver here, deliberately. This page used to offer
-    // Quad9, Cloudflare and Mullvad, and choosing one changed a firewall rule
-    // and nothing else: the image has no resolver that speaks DNS over TLS, so
-    // the system went on asking the network's own server in plaintext while the
-    // record said "encrypted". A choice that does nothing is worse than none.
-    // It comes back when systemd-resolved is in the image and doing DoT.
-    p.append(&body(
-        "Names are resolved by the server the network hands out, over plaintext \
-         port 53: anyone on the same network can see which names this machine \
-         looks up.",
-    ));
-    let dns_note = body(
-        "Encrypted DNS is not built yet. The resolvers the design names — Quad9, \
-         Cloudflare, Mullvad — are not offered here until choosing one really \
-         changes how this machine resolves names, rather than only a firewall rule.",
-    );
-    dns_note.add_css_class("grt-warn");
-    p.append(&dns_note);
-
-    p.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    p.append(&body("VPN. Leave the endpoint empty for none."));
-    let grid = gtk::Grid::builder().row_spacing(6).column_spacing(10).build();
-    let name = gtk::Entry::builder().placeholder_text("Provider name").build();
-    let endpoint = gtk::Entry::builder()
-        .placeholder_text("Endpoint host or address")
-        .hexpand(true)
+fn program_row(entry: &Entry, setup: Rc<RefCell<Setup>>) -> gtk::Box {
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .margin_top(4)
+        .margin_bottom(4)
+        .margin_start(8)
+        .margin_end(8)
         .build();
-    let port = gtk::Entry::builder().text("51820").max_width_chars(6).build();
-    grid.attach(&name, 0, 0, 1, 1);
-    grid.attach(&endpoint, 1, 0, 1, 1);
-    grid.attach(&port, 2, 0, 1, 1);
-    p.append(&grid);
+    let ready = entry.state == State::Available;
+    let installed = ready && record::is_installed(entry);
+    let label = if installed {
+        format!("{}  (installed)", entry.name)
+    } else {
+        entry.name.clone()
+    };
+    let check = gtk::CheckButton::with_label(&label);
+    // Something already installed is shown ticked and cannot be unticked:
+    // this installs, it does not remove, and a box that looked like it would
+    // remove a program would be a box that lies.
+    check.set_active(installed);
+    check.set_sensitive(ready && !installed);
+    row.append(&check);
+    if !ready {
+        // Red alone is not enough: the word is here too, and the control is
+        // disabled, so the state survives colour blindness and a screen
+        // reader both.
+        let tag = gtk::Label::new(Some("not ready"));
+        tag.set_xalign(0.0);
+        tag.add_css_class("grt-warn");
+        row.append(&tag);
+    }
+    if !entry.note.is_empty() {
+        let n = body(&entry.note);
+        n.add_css_class("dim-label");
+        row.append(&n);
+    }
+    if entry.flatpak.is_some() {
+        let n = body("Needs the network: this one is a Flatpak, not on the medium.");
+        n.add_css_class("grt-warn");
+        row.append(&n);
+    }
+    let id = entry.id.clone();
+    check.connect_toggled(move |c| {
+        let mut s = setup.borrow_mut();
+        if c.is_active() && c.is_sensitive() {
+            s.chosen.insert(id.clone());
+        } else {
+            s.chosen.remove(&id);
+        }
+    });
+    row
+}
 
-    if firewall::kill_switch_required(fw_profile(w.branding.profile)) {
+fn dns_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
+    let profile = fw_profile(w.branding.profile);
+    let p = page();
+    p.append(&heading("Who answers this machine's DNS"));
+    p.append(&body(
+        "Every name this machine looks up — every site, every update — is a \
+         question to a resolver. Whoever answers sees all of them, and anyone \
+         between here and there sees them too unless they are encrypted. Only \
+         the system's resolver may send these questions: the firewall refuses \
+         any other program that tries.",
+    ));
+
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    let mut group: Option<gtk::CheckButton> = None;
+    let current = setup.borrow().dns.clone();
+    let mut choices: Vec<Resolver> = Resolver::all()
+        .into_iter()
+        .filter(|r| r.offered_on(profile))
+        .collect();
+    choices.push(Resolver::Custom { addrs: vec![], tls_name: "your own".into() });
+
+    let custom_entry = gtk::Entry::builder()
+        .placeholder_text("address#name, e.g. 9.9.9.9#dns.quad9.net")
+        .text(setup.borrow().custom_dns.clone())
+        .build();
+    let custom_error = body("");
+    custom_error.add_css_class("grt-warn");
+    custom_error.set_visible(false);
+
+    for r in choices {
+        let is_custom = matches!(r, Resolver::Custom { .. });
+        let label = if is_custom { "Your own DNS-over-TLS resolver".to_string() } else { r.label() };
+        let b = gtk::CheckButton::with_label(&label);
+        if let Some(g) = &group {
+            b.set_group(Some(g));
+        } else {
+            group = Some(b.clone());
+        }
+        let selected = if is_custom {
+            matches!(current, Some(Resolver::Custom { .. }))
+        } else {
+            current.as_ref() == Some(&r)
+        };
+        b.set_active(selected);
+        list.append(&b);
+        let n = body(r.note());
+        n.add_css_class("dim-label");
+        n.set_margin_start(28);
+        list.append(&n);
+        if is_custom {
+            custom_entry.set_margin_start(28);
+            custom_error.set_margin_start(28);
+            list.append(&custom_entry);
+            list.append(&custom_error);
+            custom_entry.set_sensitive(selected);
+        }
+        let setup = setup.clone();
+        let entry = custom_entry.clone();
+        b.connect_toggled(move |b| {
+            if !b.is_active() {
+                return;
+            }
+            setup.borrow_mut().dns = Some(r.clone());
+            entry.set_sensitive(is_custom);
+        });
+    }
+    {
+        let setup = setup.clone();
+        let err = custom_error.clone();
+        custom_entry.connect_changed(move |e| {
+            let text = e.text().to_string();
+            let check = Resolver::custom(&text);
+            err.set_visible(check.is_err() && !text.is_empty());
+            if let Err(why) = check {
+                err.set_text(&why);
+            }
+            setup.borrow_mut().custom_dns = text;
+        });
+    }
+    p.append(
+        &gtk::ScrolledWindow::builder()
+            .vexpand(true)
+            .child(&list)
+            .build(),
+    );
+
+    let portal = body(
+        "A network that wants you to sign in through a web page first — hotels, \
+         trains — finds that page through its own resolver. With an encrypted one \
+         chosen here, that page cannot be reached.",
+    );
+    portal.add_css_class("dim-label");
+    p.append(&portal);
+    if profile == Profile::Chik {
         let k = body(
-            "A kill switch comes with it and cannot be turned off here: if the \
-             tunnel is down, nothing leaves at all. A VPN that leaks quietly when \
-             it drops is worse than no VPN, because you would believe you were \
-             covered.",
+            "The network's own resolver is not offered here: it answers in plaintext, \
+             and this system puts nothing on the wire in plaintext. Until a resolver is \
+             chosen, no name resolves at all.",
         );
         k.add_css_class("grt-warn");
         p.append(&k);
     }
+    p
+}
 
-    p.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let vt = gtk::CheckButton::with_label(
-        "Let GRT Sentry look hashes up at VirusTotal (sends a hash of each unknown file)",
-    );
-    p.append(&vt);
+fn vpn_page(w: &Wizard, setup: Rc<RefCell<Setup>>, window: &gtk::ApplicationWindow) -> gtk::Box {
+    let profile = fw_profile(w.branding.profile);
+    let p = page();
+    p.append(&heading("VPN"));
     p.append(&body(
-        "Off unless you turn it on, and it only matters if you install Sentry. \
-         Everything else Sentry does — hashing, the process and socket monitor, \
-         offline GeoIP — needs no network at all.",
+        "A VPN moves who can see your traffic from the network you are on to the \
+         VPN provider: it does not remove that someone, it chooses them. Each \
+         provider gives its customers a WireGuard file; it is imported here and \
+         becomes the connection grt-vpn, started at every boot. Its private key \
+         goes to NetworkManager, readable by root alone.",
     ));
 
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .build();
+    let now = network::current(profile);
+    let current = setup.borrow().vpn.clone();
+    let mut group: Option<gtk::CheckButton> = None;
+    let file_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .margin_start(28)
+        .build();
+
+    let mut options: Vec<(VpnPick, String, String, Option<String>)> = Vec::new();
+    if let Some(provider) = &now.vpn_provider {
+        options.push((
+            VpnPick::Keep,
+            format!("Keep the VPN set up now: {provider}"),
+            format!(
+                "Nothing about it changes. Its kill switch is {}.",
+                if now.kill_switch { "on" } else { "off" }
+            ),
+            None,
+        ));
+    }
+    options.push((
+        VpnPick::None,
+        "No VPN".into(),
+        "Traffic leaves from the network you are on, as itself. A first-class choice, not a missing one.".into(),
+        None,
+    ));
+    for e in w.manifest.vpn_for_profile(w.branding.profile) {
+        if e.state.selectable() {
+            options.push((VpnPick::Provider(e.id.clone()), e.name.clone(), e.note.clone(), e.wireguard.clone()));
+        }
+    }
+
+    for (pick, label, note, url) in options {
+        let b = gtk::CheckButton::with_label(&label);
+        if let Some(g) = &group {
+            b.set_group(Some(g));
+        } else {
+            group = Some(b.clone());
+        }
+        b.set_active(pick == current);
+        list.append(&b);
+        let n = body(&note);
+        n.add_css_class("dim-label");
+        n.set_margin_start(28);
+        list.append(&n);
+        if let Some(url) = url {
+            // Shown and selectable, never opened: the installer does not go to
+            // the network on anyone's behalf, and this page may be the one
+            // deciding whether there will be a network at all.
+            let u = gtk::Label::new(Some(&url));
+            u.set_xalign(0.0);
+            u.set_selectable(true);
+            u.add_css_class("grt-mono");
+            u.set_margin_start(28);
+            list.append(&u);
+        }
+        let setup = setup.clone();
+        let fb = file_box.clone();
+        let is_provider = matches!(pick, VpnPick::Provider(_));
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                setup.borrow_mut().vpn = pick.clone();
+                fb.set_sensitive(is_provider);
+            }
+        });
+    }
+
+    let choose = gtk::Button::with_label("Choose the WireGuard file…");
+    choose.set_halign(gtk::Align::Start);
+    let chosen = body("No file chosen.");
+    chosen.add_css_class("grt-mono");
+    file_box.append(&choose);
+    file_box.append(&chosen);
+    file_box.set_sensitive(matches!(current, VpnPick::Provider(_)));
     {
         let setup = setup.clone();
-        let (n, e, pt, v) = (name.clone(), endpoint.clone(), port.clone(), vt.clone());
-        let update = move || {
-            let mut s = setup.borrow_mut();
-            s.vpn_name = n.text().to_string();
-            s.vpn_endpoint = e.text().to_string();
-            s.vpn_port = pt.text().to_string();
-            s.virustotal = v.is_active();
-        };
-        let u1 = update.clone();
-        name.connect_changed(move |_| u1());
-        let u2 = update.clone();
-        endpoint.connect_changed(move |_| u2());
-        let u3 = update.clone();
-        port.connect_changed(move |_| u3());
-        let u4 = update.clone();
-        vt.connect_toggled(move |_| u4());
+        let window = window.clone();
+        let chosen = chosen.clone();
+        choose.connect_clicked(move |_| {
+            let dialog = gtk::FileDialog::builder()
+                .title("The WireGuard file from your VPN provider")
+                .modal(true)
+                .build();
+            let setup = setup.clone();
+            let chosen = chosen.clone();
+            dialog.open(Some(&window), gtk::gio::Cancellable::NONE, move |res| {
+                let Ok(file) = res else { return };
+                let Some(path) = file.path() else { return };
+                // Read and checked now, so a wrong file is said on this page
+                // and not discovered on the last one.
+                let verdict = std::fs::read_to_string(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| vpn::parse(&t).map_err(|e| e.to_string()));
+                match verdict {
+                    Ok(t) => {
+                        let eps: Vec<String> = t.endpoints.iter().map(|e| e.to_string()).collect();
+                        chosen.set_text(&format!("{}\nserver {}", path.display(), eps.join(", ")));
+                        chosen.remove_css_class("grt-warn");
+                        setup.borrow_mut().vpn_file = Some(path);
+                    }
+                    Err(why) => {
+                        chosen.set_text(&format!("{}: {why}", path.display()));
+                        chosen.add_css_class("grt-warn");
+                        setup.borrow_mut().vpn_file = None;
+                    }
+                }
+            });
+        });
+    }
+
+    p.append(
+        &gtk::ScrolledWindow::builder()
+            .vexpand(true)
+            .child(&list)
+            .build(),
+    );
+    // Outside the list, so the button is on screen whichever provider is
+    // picked, rather than at the bottom of something that has to be scrolled.
+    file_box.set_margin_start(0);
+    p.append(&file_box);
+
+    let kill = gtk::CheckButton::with_label(
+        "Kill switch: if the tunnel is down, nothing leaves this machine",
+    );
+    kill.set_active(true);
+    p.append(&kill);
+    if vpn::kill_switch_required(profile) {
+        kill.set_sensitive(false);
+        let k = body(
+            "It comes with any VPN here and cannot be turned off: a VPN that leaks \
+             quietly when it drops is worse than no VPN, because you would believe \
+             you were covered.",
+        );
+        k.add_css_class("grt-warn");
+        p.append(&k);
+    } else {
+        p.append(&body(
+            "Without it, when the tunnel drops — a server restart, a flaky \
+             network — traffic carries on outside it, from your own address, and \
+             nothing tells you.",
+        ));
+        let setup = setup.clone();
+        kill.connect_toggled(move |c| setup.borrow_mut().kill_switch = c.is_active());
     }
     p
 }
@@ -883,10 +1171,22 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
             let s = setup.borrow();
             let mut text = String::new();
 
-            let chosen: Vec<_> = manifest_text
-                .for_profile(profile)
-                .filter(|e| s.chosen.contains(&e.id))
-                .collect();
+            text.push_str("Network:\n");
+            match s.choices(fw_profile(profile), &manifest_text) {
+                Ok(c) => {
+                    match &c.dns {
+                        Some(d) => text.push_str(&format!("    resolver: {}\n", d.label())),
+                        None => text.push_str("    resolver: none chosen — no name will resolve\n"),
+                    }
+                    for line in network::describe(&network::plan(&c)) {
+                        text.push_str(&format!("    {line}\n"));
+                    }
+                }
+                Err(e) => text.push_str(&format!("    cannot be set up: {e}\n")),
+            }
+            text.push('\n');
+
+            let chosen = s.entries(&manifest_text, profile);
             if chosen.is_empty() {
                 text.push_str("No programs chosen.\n");
             } else {
@@ -987,97 +1287,45 @@ fn run_page(
         let mode = if dry.is_active() { Mode::DryRun } else { Mode::Execute };
         let s = setup.borrow();
 
-        // The record of what was asked for, first: /etc/grt-os/install.yaml,
-        // written before the copy to disk so the installed system carries it.
-        // It names every secret that was given and where it went, and never a
-        // value — the core renders it and a test proves no secret gets in.
-        {
-            let disk_chosen = s.disk.is_some();
-            let mut secrets = Vec::new();
-            if disk_chosen {
-                if s.encrypt {
-                    secrets.push(Secret::new("disk passphrase", "the LUKS header", "n/a", ""));
+        // The network first, and before the disk deliberately: the copy to the
+        // new system is an rsync of /, so the resolver, the VPN and the rules
+        // set now are what the installed system wakes up with. Set after it,
+        // they would exist only on the live session, which ends at the next
+        // reboot.
+        append_and_draw(&log, "— network —");
+        let choices = match s.choices(fw_profile(profile), &manifest) {
+            Ok(c) => c,
+            Err(e) => {
+                append_and_draw(&log, &format!("refused: {e}"));
+                append_and_draw(&log, "stopped here: nothing was changed");
+                return;
+            }
+        };
+        let net = network::plan(&choices);
+        match mode {
+            Mode::DryRun => {
+                for line in network::describe(&net) {
+                    append_and_draw(&log, &format!("would {line}"));
                 }
-                secrets.push(Secret::new(
-                    &format!("password for {}", s.username.trim()),
-                    "/etc/shadow on the installed system",
-                    "0640",
-                    "",
-                ));
             }
-            let answers = grt_installer_core::answer::Answers {
-                os_name: os_name.to_string(),
-                choices: s.choices(fw_profile(profile)),
-                // The browser the person ticked, by name, or "none" — the record
-                // says what happened, not what the design offers.
-                browser: if s.chosen.contains("firefox-esr") {
-                    "Firefox ESR".into()
-                } else {
-                    "none".into()
-                },
-                proprietary_gpu_driver: false,
-                persistence: false,
-                software: s.chosen.iter().cloned().collect(),
-                secrets,
-            };
-            let text = grt_installer_core::answer::render(&answers);
-            match mode {
-                Mode::DryRun => append_and_draw(&log, "would write /etc/grt-os/install.yaml"),
-                Mode::Execute => match std::fs::create_dir_all("/etc/grt-os")
-                    .and_then(|_| std::fs::write("/etc/grt-os/install.yaml", &text))
-                {
-                    Ok(()) => append_and_draw(&log, "ok         wrote /etc/grt-os/install.yaml"),
-                    Err(e) => append_and_draw(&log, &format!("FAILED     /etc/grt-os/install.yaml: {e}")),
-                },
-            }
-        }
-
-        // The firewall first, and before the disk deliberately: the copy to the
-        // new system is an rsync of /, so rules written now are the rules the
-        // installed system wakes up with. Written after it, they would exist
-        // only on the live session, which ends at the next reboot.
-        append_and_draw(&log, "— firewall —");
-        let files = firewall::generate(&s.choices(fw_profile(profile)));
-        for file in &files {
-            let path = format!("{NFT_DIR}/{}", file.name);
-            match mode {
-                Mode::DryRun => {
-                    append_and_draw(&log, &format!("would write {path}"));
-                    for line in file.body.lines().filter(|l| !l.trim_start().starts_with('#')) {
-                        if !line.trim().is_empty() {
-                            append_and_draw(&log, &format!("             {line}"));
+            Mode::Execute => {
+                for (line, r) in network::apply(&net) {
+                    match r {
+                        Ok(()) => append_and_draw(&log, &format!("ok         {line}")),
+                        Err(e) => {
+                            append_and_draw(&log, &format!("FAILED     {line}"));
+                            if !e.is_empty() {
+                                append_and_draw(&log, &format!("           {e}"));
+                            }
+                            append_and_draw(&log, "stopped here: nothing after this was run");
+                            return;
                         }
                     }
                 }
-                Mode::Execute => match std::fs::write(&path, &file.body) {
-                    Ok(()) => append_and_draw(&log, &format!("ok         wrote {path}")),
-                    Err(e) => append_and_draw(&log, &format!("FAILED     {path}: {e}")),
-                },
-            }
-        }
-        if mode == Mode::Execute {
-            // Reloading is the whole point: a file in that directory changes
-            // nothing until the ruleset is read again.
-            match std::process::Command::new("nft")
-                .args(["-f", "/etc/nftables.conf"])
-                .output()
-            {
-                Ok(o) if o.status.success() => append_and_draw(&log, "ok         nft -f /etc/nftables.conf"),
-                Ok(o) => append_and_draw(
-                    &log,
-                    &format!(
-                        "FAILED     nft -f /etc/nftables.conf\n           {}",
-                        String::from_utf8_lossy(&o.stderr).trim()
-                    ),
-                ),
-                Err(e) => append_and_draw(&log, &format!("FAILED     nft: {e}")),
             }
         }
 
-        let chosen: Vec<_> = manifest
-            .for_profile(profile)
-            .filter(|e| s.chosen.contains(&e.id))
-            .collect();
+        let chosen = s.entries(&manifest, profile);
         if !chosen.is_empty() {
             append_and_draw(&log, "— programs —");
             match grt_installer_core::plan::plan(&chosen) {
@@ -1087,6 +1335,40 @@ fn run_page(
                     }
                 }
                 Err(e) => append_and_draw(&log, &format!("refused: {e}")),
+            }
+        }
+
+        // The record: /etc/grt-os/install.yaml, written from the machine as it
+        // now is and before the copy to disk, so the installed system carries
+        // it. It names every secret that was given and where it went, and never
+        // a value — the core renders it and a test proves no secret gets in.
+        match mode {
+            Mode::DryRun => append_and_draw(&log, &format!("would write {}", record::ANSWER_FILE)),
+            Mode::Execute => {
+                let mut answers = record::answers_now(os_name, fw_profile(profile), &manifest);
+                if s.disk.is_some() {
+                    if s.encrypt {
+                        answers.secrets.push(Secret::new("disk passphrase", "the LUKS header", "n/a", ""));
+                    }
+                    answers.secrets.push(Secret::new(
+                        &format!("password for {}", s.username.trim()),
+                        "/etc/shadow on the installed system",
+                        "0640",
+                        "",
+                    ));
+                }
+                let text = grt_installer_core::answer::render(&answers);
+                match record::write_answer_file(&text) {
+                    Ok(()) => append_and_draw(&log, &format!("ok         wrote {}", record::ANSWER_FILE)),
+                    Err(e) => append_and_draw(&log, &format!("FAILED     {e}")),
+                }
+                let installed = record::installed(&manifest, profile);
+                if !installed.is_empty() {
+                    match record::remember_selection(&installed) {
+                        Ok(p) => append_and_draw(&log, &format!("ok         remembered the programs in {}", p.display())),
+                        Err(e) => append_and_draw(&log, &format!("note       the programs will not come back after a reboot: {e}")),
+                    }
+                }
             }
         }
 

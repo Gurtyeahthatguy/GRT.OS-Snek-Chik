@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Tor Browser
+GenericName=Web Browser
+Comment=Browse through the Tor network
+Exec=grt-tor-browser --detach
+Icon=grt-tor-browser
+Terminal=false
+Categories=Network;WebBrowser;Security;
+StartupWMClass=Tor Browser
+StartupNotify=true
+# No MimeType line, on purpose. Tor Browser protects people by making them all
+# look alike, and a browser that opens every link clicked anywhere on the
+# desktop is used as a general browser — which is what breaks that. It is
+# started on purpose or not at all.

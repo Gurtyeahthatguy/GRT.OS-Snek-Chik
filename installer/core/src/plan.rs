@@ -27,8 +27,10 @@ pub enum Action {
     /// nothing has to be fetched.
     RefreshPool,
     /// Install from the pool on the medium. Offline: the packages and every
-    /// dependency they need are already there.
-    AptInstall { package_name: String },
+    /// dependency they need are already there. Several names when one program
+    /// is several packages, installed in one transaction so that either all of
+    /// them arrive or none does.
+    AptInstall { packages: Vec<String> },
     /// Install a Flatpak. This one does need the network, and the page says so.
     FlatpakInstall { app_id: String },
 }
@@ -44,8 +46,8 @@ impl Action {
                 " -o Dir::Etc::sourceparts=/dev/null",
                 " -o APT::Get::List-Cleanup=0"
             ).to_string(),
-            Action::AptInstall { package_name } => {
-                format!("apt-get install --no-install-recommends -y {package_name}")
+            Action::AptInstall { packages } => {
+                format!("apt-get install --no-install-recommends -y {}", packages.join(" "))
             }
             Action::FlatpakInstall { app_id } => {
                 format!("flatpak install --noninteractive flathub {app_id}")
@@ -94,7 +96,7 @@ pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
     // Anything coming from the pool needs its index read first.
     if entries
         .iter()
-        .any(|e| e.flatpak.is_none() && (e.package.is_some() || e.debian.is_some()))
+        .any(|e| e.flatpak.is_none() && !e.apt_packages().is_empty())
     {
         actions.push(Action::RefreshPool);
     }
@@ -110,18 +112,13 @@ pub fn plan(entries: &[&Entry]) -> Result<Vec<Action>, PlanError> {
                     app_id: app_id.clone(),
                 });
             }
-            if let Some(debian) = &e.debian {
-                // A Debian package by its Debian name, from the same pool.
-                return Ok(Action::AptInstall {
-                    package_name: debian.clone(),
-                });
+            // A Debian package by its Debian name, or a GRT one by its id,
+            // from the same pool either way.
+            let packages = e.apt_packages();
+            if packages.is_empty() {
+                return Err(PlanError::NothingToInstall { id: e.id.clone() });
             }
-            if e.package.is_some() {
-                return Ok(Action::AptInstall {
-                    package_name: e.id.clone(),
-                });
-            }
-            Err(PlanError::NothingToInstall { id: e.id.clone() })
+            Ok(Action::AptInstall { packages })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -164,7 +161,7 @@ gaming:
         assert_eq!(
             actions[1],
             Action::AptInstall {
-                package_name: "grt-read".into()
+                packages: vec!["grt-read".into()]
             }
         );
         assert!(actions.iter().all(|a| !a.needs_network()), "the pool is on the medium");
@@ -193,8 +190,28 @@ browser:
         .unwrap();
         let actions = plan(&[&m.browser[0]]).unwrap();
         assert_eq!(actions[0], Action::RefreshPool, "it comes from the pool, offline");
-        assert_eq!(actions[1], Action::AptInstall { package_name: "firefox-esr".into() });
+        assert_eq!(actions[1], Action::AptInstall { packages: vec!["firefox-esr".into()] });
         assert!(actions.iter().all(|a| !a.needs_network()));
+    }
+
+    #[test]
+    fn several_debian_packages_are_one_transaction() {
+        let m = Manifest::from_str(
+            r#"
+antivirus:
+  - id: clamav
+    name: ClamAV
+    state: available
+    debian: clamav clamav-freshclam
+"#,
+        )
+        .unwrap();
+        let actions = plan(&[&m.antivirus[0]]).unwrap();
+        assert_eq!(actions.len(), 2, "one refresh, one install: {actions:?}");
+        assert_eq!(
+            actions[1].command(),
+            "apt-get install --no-install-recommends -y clamav clamav-freshclam"
+        );
     }
 
     #[test]

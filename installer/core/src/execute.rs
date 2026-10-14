@@ -97,8 +97,9 @@ pub fn run(actions: &[Action], mode: Mode) -> Vec<Outcome> {
                     "-o", "APT::Get::List-Cleanup=0",
                 ])
                 .output(),
-            Action::AptInstall { package_name } => Command::new("apt-get")
-                .args(["install", "--no-install-recommends", "-y", package_name])
+            Action::AptInstall { packages } => Command::new("apt-get")
+                .args(["install", "--no-install-recommends", "-y"])
+                .args(packages)
                 .output(),
             Action::FlatpakInstall { app_id } => Command::new("flatpak")
                 .args(["install", "--noninteractive", "flathub", app_id])
@@ -107,10 +108,12 @@ pub fn run(actions: &[Action], mode: Mode) -> Vec<Outcome> {
 
         let status = match result {
             Ok(out) if out.status.success() => match action {
-                Action::AptInstall { package_name } => match confinement_state(package_name) {
-                    Some((profile, reason)) => Status::SucceededUnconfined { profile, reason },
-                    None => Status::Succeeded,
-                },
+                Action::AptInstall { packages } => {
+                    match packages.iter().find_map(|p| confinement_state(p)) {
+                        Some((profile, reason)) => Status::SucceededUnconfined { profile, reason },
+                        None => Status::Succeeded,
+                    }
+                }
                 _ => Status::Succeeded,
             },
             Ok(out) => Status::Failed {
@@ -147,7 +150,7 @@ mod tests {
     #[test]
     fn dry_run_touches_nothing_and_says_so() {
         let actions = vec![Action::AptInstall {
-            package_name: "grt-read".into(),
+            packages: vec!["grt-read".into()],
         }];
         let out = run(&actions, Mode::DryRun);
         assert_eq!(out.len(), 1);
@@ -160,10 +163,10 @@ mod tests {
         // must not be attempted.
         let actions = vec![
             Action::AptInstall {
-                package_name: "grt-this-package-does-not-exist".into(),
+                packages: vec!["grt-this-package-does-not-exist".into()],
             },
             Action::AptInstall {
-                package_name: "grt-read".into(),
+                packages: vec!["grt-read".into()],
             },
         ];
         let out = run(&actions, Mode::Execute);

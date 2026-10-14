@@ -37,12 +37,18 @@ pub struct Entry {
     /// Debian packages, and for anything still `not_ready`.
     #[serde(default)]
     pub package: Option<String>,
-    /// A Debian package the pool carries, by its Debian name, for programs that
-    /// are not GRT's own: the browser. The pool hook reads these from this same
-    /// file and downloads them into the pool at build time, so the list of what
-    /// the medium carries is stated once, here.
+    /// Debian packages the pool carries, by their Debian names and separated by
+    /// spaces, for programs that are not GRT's own: Firefox, ClamAV, KeePassXC.
+    /// The pool hook reads these from this same file and downloads them into the
+    /// pool at build time, so the list of what the medium carries is stated
+    /// once, here.
     #[serde(default)]
     pub debian: Option<String>,
+    /// For a VPN provider: where its customers get the WireGuard configuration
+    /// file the VPN page imports. Shown, never fetched — the installer does not
+    /// go to the network on anyone's behalf.
+    #[serde(default)]
+    pub wireguard: Option<String>,
     /// Flatpak application id, for the few entries that are Flatpaks rather than
     /// packages — Flatseal is one, because as a `.deb` it drags in a browser
     /// engine for a permissions GUI.
@@ -64,7 +70,33 @@ pub struct Manifest {
     #[serde(default)]
     pub reading: Vec<Entry>,
     #[serde(default)]
+    pub tools: Vec<Entry>,
+    #[serde(default)]
     pub gaming: Vec<Entry>,
+    /// VPN providers. Not programs: the VPN page offers one of them or none, and
+    /// what it installs is the same for all of them. Kept out of `all`, which is
+    /// the list the software page shows.
+    #[serde(default)]
+    pub vpn: Vec<Entry>,
+}
+
+impl Entry {
+    /// What apt is asked to install for this entry, from the pool.
+    ///
+    /// A GRT program, or a package GRT builds around a third-party one, is
+    /// installed by its id, which is its package name. A Debian program by the
+    /// names in `debian`, which may be several: ClamAV is a scanner and the
+    /// service that keeps its signatures current, and installing the first
+    /// without the second is a scanner that never learns anything new.
+    pub fn apt_packages(&self) -> Vec<String> {
+        if let Some(d) = &self.debian {
+            return d.split_whitespace().map(str::to_string).collect();
+        }
+        if self.package.is_some() {
+            return vec![self.id.clone()];
+        }
+        Vec::new()
+    }
 }
 
 #[derive(Debug)]
@@ -101,7 +133,15 @@ impl Manifest {
             .chain(&self.office)
             .chain(&self.reading)
             .chain(&self.antivirus)
+            .chain(&self.tools)
             .chain(&self.gaming)
+    }
+
+    /// The VPN providers one operating system's installer offers.
+    pub fn vpn_for_profile<'a>(&'a self, profile: &'a str) -> impl Iterator<Item = &'a Entry> {
+        self.vpn
+            .iter()
+            .filter(move |e| e.profile.as_deref().is_none_or(|p| p == profile))
     }
 
     /// The entries one operating system's installer shows. Snek's installer
@@ -159,6 +199,34 @@ gaming:
     }
 
     #[test]
+    fn apt_packages_come_from_debian_or_the_id() {
+        let m = Manifest::from_str(
+            r#"
+antivirus:
+  - id: clamav
+    name: ClamAV
+    state: available
+    debian: clamav  clamav-freshclam
+office:
+  - id: grt-read
+    name: GRT Read
+    state: available
+    package: grt-read-*-linux-x86_64.deb
+gaming:
+  - id: flatseal
+    name: Flatseal
+    state: available
+    flatpak: com.github.tchx84.Flatseal
+"#,
+        )
+        .unwrap();
+        // Two spaces between the names still make two names.
+        assert_eq!(m.antivirus[0].apt_packages(), vec!["clamav", "clamav-freshclam"]);
+        assert_eq!(m.office[0].apt_packages(), vec!["grt-read"]);
+        assert!(m.gaming[0].apt_packages().is_empty(), "a Flatpak is not apt's");
+    }
+
+    #[test]
     fn profile_filters_only_what_names_a_profile() {
         let m = Manifest::from_str(SAMPLE).unwrap();
         let snek: Vec<_> = m.for_profile("snek").map(|e| e.id.as_str()).collect();
@@ -192,6 +260,19 @@ gaming:
                 e.id
             );
         }
+        // Every VPN provider must be importable: the page reads the file the
+        // person picks, so a provider with no packages to install would leave
+        // `wg show` missing, and one that is not available is not offered.
+        assert!(m.vpn.len() >= 2, "Mullvad and Proton, at least");
+        for v in &m.vpn {
+            assert_eq!(v.apt_packages(), vec!["wireguard-tools".to_string()], "{}", v.id);
+        }
+        // The VPN providers are not programs and must not appear on the
+        // software page as if they were.
+        assert!(m.all().all(|e| !m.vpn.iter().any(|v| v.id == e.id)));
+        // ClamAV comes with the service that updates it, or not at all.
+        let clam = m.all().find(|e| e.id == "clamav").expect("ClamAV is offered");
+        assert_eq!(clam.apt_packages(), vec!["clamav", "clamav-freshclam"]);
         // A desktop with no browser was what the images shipped until this
         // category existed; the test keeps it from quietly going missing again.
         assert!(

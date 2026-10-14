@@ -17,9 +17,10 @@
 //! firewall.
 
 use grt_installer_core::{
+    cli,
     execute::{self, Mode, Status},
     manifest::{Entry, Manifest},
-    plan, MANIFEST_PATH,
+    plan, record, Profile, MANIFEST_PATH,
 };
 use grt_installer_core::{disk, target};
 use grt_installer_ui::{Branding, Options, Wizard};
@@ -28,26 +29,15 @@ use std::io::{BufRead, Write};
 const PROFILE: &str = "chik";
 const OS_NAME: &str = "GRT Chik OS";
 
-/// Written into the user's home, which is the only thing encrypted persistence
-/// keeps. The list survives a reboot; the packages do not, and are reinstalled
-/// from the pool at boot by grt-restore-software.service. That way /usr stays
-/// amnesiac and the hardening is rebuilt from the ISO every time.
-fn selection_file() -> Option<std::path::PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(std::path::Path::new(&home).join(".config/grt/software.list"))
-}
-
-fn record_selection(chosen: &[&Entry]) {
-    let Some(path) = selection_file() else { return };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let body: String = chosen
-        .iter()
-        .map(|e| format!("{}\n", e.id))
-        .collect();
-    match std::fs::write(&path, body) {
-        Ok(()) => println!("\nRemembered in {}", path.display()),
+/// Written into the home of whoever ran this, which is the only thing
+/// encrypted persistence keeps. The list survives a reboot; the packages do
+/// not, and are reinstalled from the pool at boot by grt-restore-software.service.
+/// That way /usr stays amnesiac and the hardening is rebuilt from the ISO every
+/// time. It lists everything installed, not only what was picked this time.
+fn record_selection(manifest: &Manifest) {
+    let installed = record::installed(manifest, PROFILE);
+    match record::remember_selection(&installed) {
+        Ok(path) => println!("\nRemembered in {}", path.display()),
         // Not fatal: the install already happened. Saying so is the point,
         // because the difference only shows up at the next boot.
         Err(e) => eprintln!("\nCould not record the selection ({e}); it will not come back after a reboot"),
@@ -89,7 +79,16 @@ fn main() -> std::process::ExitCode {
         ..Default::default()
     };
     let mut install_to = false;
-    let mut args = std::env::args().skip(1);
+    // The network and software flags first: --dns, --vpn-import, --install.
+    let mut rest: Vec<String> = std::env::args().skip(1).collect();
+    let mut network = match cli::Request::take(&mut rest) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{OS_NAME}: {e}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let mut args = rest.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--install-to" => {
@@ -115,6 +114,9 @@ fn main() -> std::process::ExitCode {
                 println!("usage: grt-software [--text|--gui] [--screenshot FILE [--page NAME]] [MANIFEST]");
                 println!("       grt-software --install-to DISK --user NAME --hostname NAME --password-file FILE");
                 println!("                    [--passphrase-file FILE] [--encrypt|--no-encrypt] [--discard] [--execute]");
+                println!("       grt-software [--dns quad9|mullvad|cloudflare|vpn|network|custom [--dns-servers 'ADDR#NAME…']]");
+                println!("                    [--vpn-import FILE [--vpn-provider ID] [--kill-switch|--no-kill-switch] | --vpn-remove]");
+                println!("                    [--install ID[,ID…]] [--execute]");
                 return std::process::ExitCode::SUCCESS;
             }
             other => path = other.to_string(),
@@ -139,6 +141,18 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+
+    if network.any() {
+        network.execute = unattended.execute;
+        return match cli::run(&network, Profile::from_name(PROFILE), OS_NAME, &manifest) {
+            Ok(true) => std::process::ExitCode::SUCCESS,
+            Ok(false) => std::process::ExitCode::FAILURE,
+            Err(e) => {
+                eprintln!("{OS_NAME}: {e}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
 
     let has_display =
         std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
@@ -275,7 +289,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
 
-    record_selection(&chosen);
+    record_selection(&manifest);
     std::process::ExitCode::SUCCESS
 }
 

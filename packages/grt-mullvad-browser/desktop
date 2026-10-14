@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mullvad Browser
+GenericName=Web Browser
+Comment=Tor Browser's protections against tracking, without Tor
+Exec=grt-mullvad-browser --detach
+Icon=grt-mullvad-browser
+Terminal=false
+Categories=Network;WebBrowser;Security;
+StartupWMClass=Mullvad Browser
+StartupNotify=true

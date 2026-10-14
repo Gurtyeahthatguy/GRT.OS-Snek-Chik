@@ -79,6 +79,10 @@ tr -d '[:space:]' < "$ROOT/VERSION" > "$BUILD/config/includes.chroot/etc/grt-os/
 grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' "$BUILD/config/includes.chroot/etc/grt-os/version" \
 	|| { echo "VERSION must be x.y.z, not '$(cat "$ROOT/VERSION")'" >&2; exit 1; }
 
+# The build container, first: the installer, the browser packages and the image
+# are all made inside it.
+"$ENGINE" build -q -t "$IMAGE" -f "$ROOT/Containerfile" "$ROOT" >/dev/null
+
 # ---- build and stage this profile's installer -------------------------------
 # Compiled inside Debian trixie against the same GTK and glibc the image has.
 # Only this profile's binary is staged: Snek's ISO carries grt-installer-snek
@@ -134,12 +138,34 @@ EOF
 fi
 
 mkdir -p "$BUILD/config/packages.chroot"
+POOL_DIR="$BUILD/config/includes.chroot/usr/share/grt/pool"
+mkdir -p "$POOL_DIR"
+
+# ---- stage the third-party browsers ----------------------------------------
+# Tor Browser, Mullvad Browser and, on Snek, Brave: verified against
+# packages/third-party.lock by scripts/fetch-third-party.sh, and wrapped into
+# packages by scripts/build-wrappers.sh — again checked against the lock, in the
+# build container, with this build's SOURCE_DATE_EPOCH.
+if [ -d "$ROOT/vendor/third-party/upstream" ]; then
+	export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
+	"$ROOT/scripts/build-wrappers.sh" "$PROFILE" "$POOL_DIR"
+elif [ "${GRT_SKIP_THIRD_PARTY:-0}" != "1" ]; then
+	cat >&2 <<'EOF'
+No third-party browsers in vendor/third-party.
+
+    ./scripts/fetch-third-party.sh
+
+downloads Tor Browser, Mullvad Browser and Brave and checks each against its
+publisher's signature and the pin in packages/third-party.lock.
+Set GRT_SKIP_THIRD_PARTY=1 to build without them (the manifest check will then
+fail for any of them still marked available).
+EOF
+	exit 1
+fi
 
 # The installer must never offer something the medium does not carry. Checked
 # against the staged pool, which is what actually ends up on the ISO.
-POOL_DIR="$BUILD/config/includes.chroot/usr/share/grt/pool"
-mkdir -p "$POOL_DIR"
-"$ROOT/scripts/check-manifest.sh" "$ROOT/installer/manifests/software.yaml" "$POOL_DIR" || {
+"$ROOT/scripts/check-manifest.sh" "$ROOT/installer/manifests/software.yaml" "$POOL_DIR" "$PROFILE" || {
 	echo
 	echo "Set GRT_SKIP_MANIFEST=1 to build anyway."
 	[ "${GRT_SKIP_MANIFEST:-0}" = "1" ] || exit 1
@@ -188,7 +214,6 @@ for v in GRT_ARCHIVE_AREAS GRT_BOOTAPPEND_EXTRA; do
 done
 
 # ---- build ----------------------------------------------------------------
-"$ENGINE" build -t "$IMAGE" -f "$ROOT/Containerfile" "$ROOT"
 
 "$ENGINE" run --rm --privileged \
 	-v "$BUILD:/build:Z" \

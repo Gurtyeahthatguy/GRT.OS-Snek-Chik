@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Starts Tor Browser, unpacking it into the home directory the first time.
+#
+# Unpacked rather than run from /usr: Tor Browser updates itself, in place, and
+# only a copy its user can write to can be updated. This is what the Tor
+# Project's own tarball expects, and what torbrowser-launcher did before Debian
+# dropped it. The copy on the medium is the one the build verified; after the
+# first start, the Tor Project's updater keeps it current, over Tor.
+set -eu
+
+share=/usr/share/grt-tor-browser
+data="${XDG_DATA_HOME:-$HOME/.local/share}/grt/tor-browser"
+start="$data/tor-browser/Browser/start-tor-browser"
+
+if [ ! -x "$start" ]; then
+	set -- "$share"/tor-browser-linux-x86_64-*.tar.xz "$@"
+	tarball="$1"
+	shift
+	[ -r "$tarball" ] || { echo "grt-tor-browser: no tarball in $share" >&2; exit 1; }
+	mkdir -p "$data"
+	tmp="$(mktemp -d "$data/.unpack.XXXXXX")"
+	trap 'rm -rf "$tmp"' EXIT
+	tar -C "$tmp" -xJf "$tarball"
+
+	# Tor reaches its relays through this system's firewall, which lets HTTPS
+	# out to the internet and, on Snek, HTTP — and nothing else. Told so, tor
+	# picks relays it can reach instead of spending its first minute timing
+	# out on the ones it cannot. This is the setting Tor Browser's own
+	# connection page calls "this computer goes through a firewall", written
+	# the way that page writes it, so it shows there and can be changed there.
+	ports='*:443'
+	[ "$(cat /etc/grt-os/profile 2>/dev/null)" = snek ] && ports='*:80,*:443'
+	printf 'ReachableAddresses %s\n' "$ports" \
+		>> "$tmp/tor-browser/Browser/TorBrowser/Data/Tor/torrc"
+
+	mv "$tmp/tor-browser" "$data/tor-browser"
+	rmdir "$tmp"
+	trap - EXIT
+fi
+
+cd "$data/tor-browser"
+exec ./Browser/start-tor-browser "$@"

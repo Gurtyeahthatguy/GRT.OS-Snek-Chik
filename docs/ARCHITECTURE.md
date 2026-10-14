@@ -37,11 +37,12 @@ run, and nothing installed until someone chooses it.
 - MAC randomization on every connection (NetworkManager)
 - Fixed generic hostname — a *random* hostname is itself a per-boot identifier
 - No automatic connectivity checks phoning home
-- **Not built: encrypted DNS.** The design is DNS over TLS to whichever resolver the user
-  picks. The image has no resolver that speaks it — no systemd-resolved, stubby or unbound —
-  so names go to the network's own server in plaintext, and the installer no longer offers a
-  resolver choice that would only have changed a firewall rule. It needs systemd-resolved in
-  the image, port 53 moved out of `10-base-output.nft`, and a test with a real network.
+- **One program sends DNS.** systemd-resolved answers every program at 127.0.0.53, and the
+  firewall lets only its user send DNS anywhere — a program asking a server of its own is
+  refused and logged. A resolver chosen in the installer is DNS over TLS, strict, with the
+  certificate checked against the server's name; no fallback servers; LLMNR and mDNS off.
+  Snek starts with the network's resolver, Chik with none until one is chosen. See
+  [INSTALLER.md](INSTALLER.md#dns) for what was measured.
 
 **System**
 - AppArmor enabled and enforcing for all profiled applications
@@ -75,8 +76,10 @@ suite's ephemeral mode.
 | Webcam / mic | available | `uvcvideo` blacklisted, mic muted at boot, GUI toggle to enable | |
 | Swap | none yet — the design is encrypted swap with a random key; the installer creates no swap | none; hibernation disabled | swap is plaintext session state |
 | RAM wipe on shutdown | no | yes | cold-boot attacks |
-| VPN kill switch | optional | mandatory when a VPN is selected | a leaking VPN is worse than none |
-| Browsers | Firefox ESR on the medium; Brave and Tor Browser listed, not ready | Firefox ESR on the medium; Tor Browser listed, not ready | Brave ships crypto/ads components |
+| VPN kill switch | on by default, can be turned off | mandatory when a VPN is selected | a leaking VPN is worse than none |
+| WireGuard module | loaded on demand | loaded at boot, before module loading closes | otherwise no VPN could start after boot |
+| DNS before a choice | the network's resolver, plaintext, through resolved only | none: nothing resolves | Chik puts nothing on the wire in plaintext |
+| Browsers | Firefox ESR, Tor Browser, Mullvad Browser, Brave — all on the medium | Firefox ESR, Tor Browser, Mullvad Browser — all on the medium | Brave ships crypto/ads components |
 | Approx. ISO size | larger (Flatpak runtimes, drivers) | small | |
 
 ## Deliberately shared

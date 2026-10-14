@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
       apt-utils \
       rsync \
       file \
+      xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build

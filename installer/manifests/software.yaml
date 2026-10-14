@@ -21,16 +21,20 @@
 # correct, only the file name differs, and the glob matches what is really there
 # rather than what a convention would predict.
 #
-# `debian` names a Debian package by its Debian name, for programs that are not
-# GRT's own. The pool hook reads these lines from this file and downloads the
-# package and its dependencies into the pool at build time, and fails the build
-# if it cannot — so what the medium carries is stated once, here.
+# `debian` names Debian packages by their Debian names, separated by spaces, for
+# programs that are not GRT's own. The pool hook reads these lines from this file
+# and downloads the packages and their dependencies into the pool at build time,
+# and fails the build if it cannot — so what the medium carries is stated once,
+# here.
+#
+# A `package` that is not a GRT release is one of the packages GRT builds around
+# a third-party program — the signed browser tarballs, Brave's policy — from
+# packages/ and packages/third-party.lock, by scripts/build-wrappers.sh. Their ids
+# are their Debian package names, as the GRT programs' are.
 
-# The browser. The design offers Firefox on both systems, Brave on Snek and Tor
-# Browser on both, and until this category existed the images shipped no browser
-# at all. Firefox ESR is on the medium, with telemetry, studies, Pocket and the
-# sponsored pages switched off by policy, and DNS over HTTPS locked off so the
-# resolver chosen on the firewall page is the one the browser uses too.
+# The browsers. Firefox ESR is Debian's; Tor Browser and Mullvad Browser are the
+# Tor Project's signed releases; Brave is Brave's own package. All four are on
+# the medium, and none of them needs the network to install.
 browser:
   - id: firefox-esr
     name: Firefox ESR
@@ -40,22 +44,79 @@ browser:
     state: available
     debian: firefox-esr
 
-  - id: tor-browser
+  - id: grt-tor-browser
     name: Tor Browser
     note: >-
-      Not on this medium yet: it is downloaded from the Tor Project through Tor
-      itself, which needs the network and its own firewall rules. Never the
-      default browser, on either system — its protection depends on everyone
+      The Tor Project's signed release, from this medium. Unpacked into your home
+      the first time it starts — about 400 MB, in memory on a live session — and
+      kept current by its own updater, over Tor. It reaches Tor through the
+      firewall's HTTPS exception: bridges and Snowflake, which use other ports,
+      are refused. Never the default browser: its protection depends on everyone
       using it looking the same.
-    state: not_ready
+    state: available
+    package: grt-tor-browser_*_amd64.deb
 
-  - id: brave
+  - id: grt-mullvad-browser
+    name: Mullvad Browser
+    note: >-
+      Tor Browser's protections against tracking, without the Tor network: made to
+      be used behind a VPN. The signed release, from this medium, unpacked into
+      your home the first time and kept current by its own updater. It looks names
+      up itself, over HTTPS, at Mullvad's DNS — not through this system's
+      resolver.
+    state: available
+    package: grt-mullvad-browser_*_amd64.deb
+
+  - id: grt-brave
     name: Brave
     note: >-
-      Not on this medium: it comes from Brave's own repository, over the network,
-      and ships its own crypto and advertising components.
-    state: not_ready
+      Brave's own package, from Brave's signed repository, on this medium. Its
+      wallet, Rewards and their ads, VPN, Leo, News, Tor windows, usage pings and
+      Web Discovery are switched off by policy, and apt keeps it updated from
+      Brave's repository. Chromium-based. Firefox, if installed too, stays the
+      browser links open in.
+    state: available
     profile: snek
+    package: grt-brave_*_all.deb
+
+# The VPN page offers these, one at a time or none. Each provider gives its
+# customers a WireGuard configuration file; the installer imports that file into
+# NetworkManager as the connection grt-vpn and writes the firewall rules that go
+# with it — the endpoint, and on Chik always, on Snek by default, the kill switch.
+# A provider is a manifest edit: `wireguard` is where its customers get the file.
+#
+# The providers' own apps are not on the medium. Each runs a service as root that
+# rewrites the firewall and the DNS configuration by itself, which on a system
+# whose firewall is the point would be two programs fighting over one ruleset.
+# NetworkManager speaks WireGuard natively; wireguard-tools adds `wg show`, which
+# is how anyone can check the tunnel is up.
+vpn:
+  - id: mullvad
+    name: Mullvad VPN
+    note: >-
+      Sweden. Accounts are a number, with no e-mail; pays in cash or Monero too.
+      Claims no logs, audited. Get the file at mullvad.net: Account, WireGuard
+      configuration, Linux.
+    state: available
+    wireguard: https://mullvad.net/account/wireguard-config
+    debian: wireguard-tools
+
+  - id: proton
+    name: Proton VPN
+    note: >-
+      Switzerland. Has a free plan. Claims no logs, audited. Get the file at
+      account.protonvpn.com: Downloads, WireGuard configuration.
+    state: available
+    wireguard: https://account.protonvpn.com/downloads
+    debian: wireguard-tools
+
+  - id: wireguard
+    name: Another WireGuard provider
+    note: >-
+      Any provider, or your own server, that gives you a WireGuard configuration
+      file.
+    state: available
+    debian: wireguard-tools
 
 office:
   - id: grt-read
@@ -148,6 +209,54 @@ antivirus:
           destination: ~/.config/grt-sentry/config.toml
           mode: "0600"
           record_in_answer_file: false
+
+  # A second opinion of a different kind. Sentry looks at behaviour, integrity and,
+  # if asked, VirusTotal; ClamAV matches files against a database of known
+  # malware. The database is the catch: it is not on the medium, because it
+  # changes every day and an image with yesterday's signatures in it would be a
+  # build that cannot be reproduced tomorrow.
+  - id: clamav
+    name: ClamAV
+    note: >-
+      The open-source signature scanner, from Debian: clamscan, on the command
+      line. Its signatures are not on this medium: once connected, freshclam
+      downloads them from ClamAV's servers — about 200 MB — and then checks for
+      new ones every hour, as a background service. Until the first download it
+      can scan nothing.
+    state: available
+    debian: clamav clamav-freshclam
+
+  # ClamTk wants a cron daemon to schedule scans. systemd-cron satisfies that by
+  # turning crontabs into systemd timers, so nothing new stays resident; plain
+  # cron, which apt would otherwise pick, is one more daemon running all day.
+  - id: clamtk
+    name: ClamTk
+    note: >-
+      A window for ClamAV: scan a file or a folder, see what it found, update the
+      signatures. Installs ClamAV with it.
+    state: available
+    debian: clamtk systemd-cron
+
+# Tools for the things people come to these systems to do: keep passwords
+# somewhere that is not a browser, and send a photo or a document without the
+# author, the camera and the place it was taken still inside it.
+tools:
+  - id: keepassxc
+    name: KeePassXC
+    note: >-
+      Password manager. Everything is in one encrypted file that you choose where
+      to keep. This build, keepassxc-minimal, has no network features and no
+      browser integration at all.
+    state: available
+    debian: keepassxc-minimal
+
+  - id: metadata-cleaner
+    name: Metadata Cleaner
+    note: >-
+      Removes metadata — author, GPS position, camera, software — from photos,
+      documents and audio before you share them, using mat2.
+    state: available
+    debian: metadata-cleaner
 
 # Snek only. A Flatpak, not a Debian package: as a .deb it drags in WebKitGTK,
 # GStreamer and GJS, which broke the first Snek build outright and is not a price

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Which installed browser opens a link: Firefox ESR when it is installed, then
+# Brave. The first entry that is installed wins, so this names programs that may
+# well not be there, and that is fine.
+#
+# Without it the choice was made by the alphabet. Installing Brave beside
+# Firefox made Brave the browser for every link on the desktop, because
+# brave-browser.desktop sorts before firefox-esr.desktop — measured in a booted
+# image, and said nowhere on the page that offered it.
+#
+# Tor Browser and Mullvad Browser are not here and register for nothing: Tor
+# Browser must never be the default, and both are started on purpose.
+[Default Applications]
+x-scheme-handler/http=firefox-esr.desktop;brave-browser.desktop
+x-scheme-handler/https=firefox-esr.desktop;brave-browser.desktop
+text/html=firefox-esr.desktop;brave-browser.desktop
+application/xhtml+xml=firefox-esr.desktop;brave-browser.desktop
