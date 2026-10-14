@@ -46,12 +46,49 @@ cp "$OVMF_VARS" "$WORK/vars.fd"
 ENGINE="$(command -v podman || command -v docker)"
 IMAGE=grt-os-build:trixie
 
+# KVM when this user can open it. Without it a boot to the desktop took three
+# minutes and every wait in this file was sized for that; with it, the grub menu
+# is on screen within seconds, which is what makes photographing it possible.
+ACCEL=""
+if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+	ACCEL="-accel kvm -cpu host"
+	echo "(using KVM)"
+fi
+
+# One QMP screenshot, as a function now that there are two of them.
+screendump() {
+	python3 - "$1" "$2" <<'PYEOF'
+import json, socket, sys
+sock_path, out_path = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(20)
+s.connect(sock_path)
+f = s.makefile("rw", encoding="utf-8", newline="\n")
+f.readline()
+def cmd(obj):
+    f.write(json.dumps(obj) + "\n")
+    f.flush()
+    while True:
+        line = f.readline()
+        if not line:
+            raise SystemExit("qmp closed the connection")
+        msg = json.loads(line)
+        if "event" in msg:
+            continue
+        return msg
+cmd({"execute": "qmp_capabilities"})
+r = cmd({"execute": "screendump", "arguments": {"filename": out_path, "format": "png"}})
+if "error" in r:
+    raise SystemExit("screendump failed: %s" % r["error"])
+PYEOF
+}
+
 if [ "$PASSES" = "2" ]; then
 	echo "== pass 1: skipped (GRT_TEST_PASS=2) =="
 else
 echo "== pass 1: Secure Boot =="
 qemu-system-x86_64 \
-	-machine q35,smm=on -m 2048 -smp 2 \
+	-machine q35,smm=on -m 2048 -smp 2 $ACCEL \
 	-global driver=cfi.pflash01,property=secure,value=on \
 	-drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
 	-drive if=pflash,format=raw,unit=1,file="$WORK/vars.fd" \
@@ -59,6 +96,15 @@ qemu-system-x86_64 \
 	-display none -vga std \
 	-qmp unix:"$WORK/qmp",server,nowait \
 	-daemonize -pidfile "$WORK/qemu.pid"
+
+# The boot menu, photographed while it is on screen. "The menu is yellow" was
+# claimed for a day before anyone looked, and it was not: a grub theme had been
+# overriding the colours the whole time. A claim about what a screen shows is
+# checked by looking at the screen.
+sleep "${GRT_MENU_WAIT:-$([ -n "$ACCEL" ] && echo 7 || echo 30)}"
+MENU_PNG="$OUT/bootmenu-$(basename "$ISO" .iso).png"
+screendump "$WORK/qmp" "$MENU_PNG" && echo "   boot menu: $MENU_PNG" \
+	|| echo "   boot menu: screenshot failed"
 
 # 90 seconds was not enough and produced a black screen that looked exactly like
 # a broken graphical session. The desktop was simply still coming up: qemu here
@@ -173,7 +219,7 @@ SERIAL="$OUT/selftest.log"
 # A boot that hangs must end by itself: without this the whole test waits forever
 # and reports nothing.
 timeout 420 qemu-system-x86_64 \
-	-machine q35 -m 2048 -smp 2 \
+	-machine q35 -m 2048 -smp 2 $ACCEL \
 	-kernel "$WORK/vmlinuz" -initrd "$WORK/initrd.img" \
 	-append "$CMDLINE console=ttyS0,115200 systemd.run=/usr/libexec/grt/selftest systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
 	-drive file="$ISO",media=cdrom,readonly=on \
