@@ -266,8 +266,12 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         .build();
 
     stack.add_named(&welcome_page(&w), Some("welcome"));
+    if w.branding.profile == "chik" {
+        stack.add_named(&threat_page(), Some("threat"));
+    }
     stack.add_named(&software_page(&w, setup.clone()), Some("software"));
     stack.add_named(&firewall_page(&w, setup.clone()), Some("firewall"));
+    stack.add_named(&gpu_page(&w), Some("gpu"));
     stack.add_named(&target_page(&w, setup.clone()), Some("target"));
     stack.add_named(&account_page(setup.clone()), Some("account"));
     stack.add_named(&summary_page(&w, setup.clone(), &stack), Some("summary"));
@@ -288,7 +292,11 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     nav.append(&back);
     nav.append(&next);
 
-    let order = ["welcome", "software", "firewall", "target", "account", "summary", "run"];
+    let order: Vec<&'static str> = if w.branding.profile == "chik" {
+        vec!["welcome", "threat", "software", "firewall", "gpu", "target", "account", "summary", "run"]
+    } else {
+        vec!["welcome", "software", "firewall", "gpu", "target", "account", "summary", "run"]
+    };
     let move_by = {
         let stack = stack.clone();
         move |delta: i32| {
@@ -386,6 +394,76 @@ fn welcome_page(w: &Wizard) -> gtk::Box {
          command first. Until then you can go back.",
     ));
     p.append(&card);
+    p
+}
+
+/// Chik only, and first: what this system does and does not protect against.
+///
+/// The design is explicit that someone who needs Tails or Qubes should learn it
+/// here, before installing, and not from a forum thread afterwards.
+fn threat_page() -> gtk::Box {
+    let p = page();
+    p.append(&heading("What GRT Chik OS protects against, and what it does not"));
+    p.append(&body(
+        "It defends a laptop that may be lost, stolen or inspected, against software \
+         that would phone home, and against the network it happens to be on. \
+         Nothing leaves without an explicit rule; the disk can be encrypted; \
+         programs are confined by AppArmor; the kernel runs locked down, with \
+         module signing enforced, the IOMMU on and SMT off; the camera and \
+         Bluetooth are absent rather than switched off; the hardware address \
+         changes per network; the live system forgets everything at power-off \
+         unless you choose otherwise.",
+    ));
+    let not = body(
+        "It does not make you anonymous: traffic leaves from your connection unless \
+         you choose a VPN, and a VPN moves trust rather than removing it. It cannot \
+         protect a machine that is running and unlocked in someone else's hands, \
+         firmware that is already compromised, or what you choose to do online. \
+         And it is not built to withstand an adversary with a state's resources.",
+    );
+    not.add_css_class("grt-warn");
+    p.append(&not);
+    p.append(&body(
+        "If that last adversary is yours, use Tails — amnesic, with everything \
+         through Tor — or Qubes OS, which separates everything you do into virtual \
+         machines. They are the right answer to that threat, and this is not.",
+    ));
+    p
+}
+
+/// Information, not a choice, on both systems.
+///
+/// The proprietary drivers are not on this medium: they come from Debian's
+/// non-free archive over the network, build a kernel module, and under Secure
+/// Boot need that module signed with a key you enroll yourself. A page that
+/// offered them here would be a page offering a plan.
+fn gpu_page(w: &Wizard) -> gtk::Box {
+    let p = page();
+    p.append(&heading("Graphics drivers"));
+    p.append(&body(
+        "This system uses the open-source drivers — amdgpu, i915, nouveau — with the \
+         firmware AMD and NVIDIA graphics need, all of it on this medium.",
+    ));
+    if w.branding.profile == "chik" {
+        let k = body(
+            "The proprietary NVIDIA and AMD drivers are not installed, and this page does \
+             not offer them: they are closed binaries running inside the kernel, outside \
+             every sandbox this system has. That choice is made here, and shown rather \
+             than asked.",
+        );
+        k.add_css_class("grt-warn");
+        p.append(&k);
+    } else {
+        p.append(&body(
+            "Most games on an NVIDIA card need the proprietary driver. It is not on this \
+             medium and this installer does not install it: it comes from Debian's \
+             non-free archive over the network, builds a kernel module, and with Secure \
+             Boot on needs that module signed with a key you enroll. When you want it, \
+             after installing: sudo apt install nvidia-driver, from a terminal, with the \
+             non-free archive enabled — and know that it is a closed binary in the \
+             kernel, covered by no sandbox.",
+        ));
+    }
     p
 }
 
@@ -804,8 +882,8 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
         let manifest_text = w.manifest.clone();
         let profile = w.branding.profile;
         let cmdline = w.live_cmdline.clone();
-        let esp = 512u64;
-        let boot = 1024u64;
+        let esp = target::ESP_MIB;
+        let boot = target::BOOT_MIB;
         move || {
             let s = setup.borrow();
             let mut text = String::new();
@@ -905,6 +983,7 @@ fn run_page(
     let disks = w.disks.clone();
     let manifest = w.manifest.clone();
     let profile = w.branding.profile;
+    let os_name = w.branding.os_name;
     let cmdline = w.live_cmdline.clone();
     start.connect_clicked(move |button| {
         // Once only: a second press in the middle of an install would start a
@@ -912,6 +991,47 @@ fn run_page(
         button.set_sensitive(false);
         let mode = if dry.is_active() { Mode::DryRun } else { Mode::Execute };
         let s = setup.borrow();
+
+        // The record of what was asked for, first: /etc/grt-os/install.yaml,
+        // written before the copy to disk so the installed system carries it.
+        // It names every secret that was given and where it went, and never a
+        // value — the core renders it and a test proves no secret gets in.
+        {
+            let disk_chosen = s.disk.is_some();
+            let mut secrets = Vec::new();
+            if disk_chosen {
+                if s.encrypt {
+                    secrets.push(Secret::new("disk passphrase", "the LUKS header", "n/a", ""));
+                }
+                secrets.push(Secret::new(
+                    &format!("password for {}", s.username.trim()),
+                    "/etc/shadow on the installed system",
+                    "0640",
+                    "",
+                ));
+            }
+            let answers = grt_installer_core::answer::Answers {
+                os_name: os_name.to_string(),
+                choices: s.choices(fw_profile(profile)),
+                // No browser is offered by this installer yet, and the record
+                // says so rather than naming one.
+                browser: "none".into(),
+                proprietary_gpu_driver: false,
+                persistence: false,
+                software: s.chosen.iter().cloned().collect(),
+                secrets,
+            };
+            let text = grt_installer_core::answer::render(&answers);
+            match mode {
+                Mode::DryRun => append_and_draw(&log, "would write /etc/grt-os/install.yaml"),
+                Mode::Execute => match std::fs::create_dir_all("/etc/grt-os")
+                    .and_then(|_| std::fs::write("/etc/grt-os/install.yaml", &text))
+                {
+                    Ok(()) => append_and_draw(&log, "ok         wrote /etc/grt-os/install.yaml"),
+                    Err(e) => append_and_draw(&log, &format!("FAILED     /etc/grt-os/install.yaml: {e}")),
+                },
+            }
+        }
 
         // The firewall first, and before the disk deliberately: the copy to the
         // new system is an rsync of /, so rules written now are the rules the
@@ -979,8 +1099,8 @@ fn run_page(
         let layout = Layout {
             disk: disk.path.clone(),
             encrypt: s.encrypt,
-            esp_mib: 512,
-            boot_mib: 1024,
+            esp_mib: target::ESP_MIB,
+            boot_mib: target::BOOT_MIB,
             discard: s.discard,
             hostname: s.hostname.clone(),
             username: s.username.clone(),
