@@ -67,6 +67,11 @@ theme=boot/grub/live-theme/theme.txt
 # otherwise leave it yellow on yellow, which is a bar nobody can see move.
 sed -i -e 's/#ffffff/#ffcc00/g' -e 's/#a8a8a8/#c8a200/g' \
        -e 's/bg_color = "#c8a200"/bg_color = "#3a2f00"/' "$theme"
+# The theme's own title, "Live Boot Menu with GRUB", is live-build's words over
+# a screen that already says which system this is in its largest type. live-build
+# blanks it itself only when it uses its own splash, and this image does not.
+sed -i 's|^title-text:.*|title-text: ""|' "$theme"
+grep -q '^title-text: ""' "$theme" || { echo "E: could not blank the title in $theme" >&2; exit 1; }
 recoloured=$(grep -c 'ffcc00\|c8a200' "$theme" || true)
 [ "$recoloured" -gt 0 ] || { echo "E: $theme matched none of the colours it was expected to contain" >&2; exit 1; }
 echo "I: grub theme recoloured ($recoloured lines)"
