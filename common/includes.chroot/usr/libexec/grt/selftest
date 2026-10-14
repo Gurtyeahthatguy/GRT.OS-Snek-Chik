@@ -337,6 +337,28 @@ case "$PROFILE" in
 esac
 
 echo
+echo "identity"
+# Both images said "Debian GNU/Linux 13 (trixie)" in os-release until the hook
+# that writes it existed, and nothing noticed, because nothing asks. This asks.
+os_name=$(sed -n 's/^NAME="\(.*\)"$/\1/p' /etc/os-release 2>/dev/null)
+case "$PROFILE" in
+	snek) want_name="GRT Snek OS" ;;
+	chik) want_name="GRT Chik OS" ;;
+	*)    want_name="" ;;
+esac
+if [ -n "$want_name" ] && [ "$os_name" = "$want_name" ]; then
+	ok "os-release names this system $os_name"
+else
+	bad "os-release" "NAME is '$os_name', expected '$want_name'"
+fi
+grep -q "^$want_name" /etc/issue 2>/dev/null \
+	&& ok "the text console introduces it as $want_name" \
+	|| bad "/etc/issue" "does not start with '$want_name'"
+dpkg-divert --list /usr/lib/os-release 2>/dev/null | grep -q os-release.debian \
+	&& ok "os-release is diverted, so a base-files upgrade cannot put Debian's back" \
+	|| bad "os-release diversion" "missing: the next base-files upgrade would rename this system Debian"
+
+echo
 echo "telemetry"
 for pkg in popularity-contest avahi-daemon cups-daemon openssh-server exim4-base modemmanager; do
 	dpkg -l "$pkg" 2>/dev/null | grep -q '^ii' && bad "$pkg is installed" || ok "$pkg absent"

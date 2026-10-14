@@ -1,0 +1,69 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The system's name for itself.
+#
+# Until this hook both images introduced themselves as "Debian GNU/Linux 13
+# (trixie)": in os-release, which is what the greeter, the About dialog,
+# hostnamectl and every bug-report template read, and in /etc/issue, which is
+# the first line on a text console. Measured in a built chroot, not supposed.
+#
+# The name comes from /etc/grt-os/profile and the version from
+# /etc/grt-os/version, both written by build.sh — the second from the VERSION
+# file at the root of the repository, so the system and the tag a release is
+# cut from cannot disagree about which version this is.
+set -e
+
+profile=$(cat /etc/grt-os/profile 2>/dev/null || true)
+version=$(cat /etc/grt-os/version 2>/dev/null || true)
+case "$profile" in
+	snek) name="GRT Snek OS"; id=grt-snek ;;
+	chik) name="GRT Chik OS"; id=grt-chik ;;
+	*)    echo "E: cannot read the profile from /etc/grt-os/profile" >&2; exit 1 ;;
+esac
+[ -n "$version" ] || { echo "E: /etc/grt-os/version is missing or empty" >&2; exit 1; }
+
+# Diverted, not overwritten. /usr/lib/os-release belongs to base-files, and a
+# file overwritten in place goes back to Debian's at the next base-files
+# upgrade — on the installed system, which keeps dpkg's database, that would be
+# the first security update. A diversion is recorded in that database, so dpkg
+# writes Debian's copy to os-release.debian from then on and leaves this one
+# where it is.
+#
+# --no-rename, with the copy made by hand first. base-files is Essential, and
+# --rename moves the file away before anything replaces it, which dpkg warns
+# is dangerous for an Essential package: something reading os-release in that
+# window finds nothing. Here nothing is running, but a warning printed on every
+# build is a warning nobody reads the day it means something.
+if ! dpkg-divert --list /usr/lib/os-release | grep -q os-release.debian; then
+	cp -p /usr/lib/os-release /usr/lib/os-release.debian
+	dpkg-divert --quiet --local --no-rename \
+		--divert /usr/lib/os-release.debian --add /usr/lib/os-release
+fi
+
+# ID_LIKE=debian is what tools test when they want to know how to behave: the
+# package manager, the paths and the init system are Debian's, and saying so is
+# accurate. ID is ours, because the system is.
+#
+# No BUG_REPORT_URL: the repository for these systems does not exist yet, and an
+# address for reporting bugs that leads nowhere is worse than none.
+cat > /usr/lib/os-release <<OSR
+PRETTY_NAME="$name $version"
+NAME="$name"
+VERSION_ID="$version"
+VERSION="$version (trixie)"
+VERSION_CODENAME=trixie
+ID=$id
+ID_LIKE=debian
+HOME_URL="https://github.com/Gurtyeahthatguy"
+OSR
+
+# /etc/os-release is the path most programs open. Debian ships it as a symlink
+# to the file above, and a build can leave a real file there instead — the
+# chroot this was written against had one — which would keep saying Debian.
+ln -sf ../usr/lib/os-release /etc/os-release
+
+# The text console. \n and \l are agetty's: the host name and the terminal.
+printf '%s %s \\n \\l\n\n' "$name" "$version" > /etc/issue
+printf '%s %s\n' "$name" "$version" > /etc/issue.net
+
+echo "I: this system calls itself $name $version"

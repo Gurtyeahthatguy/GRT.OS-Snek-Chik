@@ -72,6 +72,12 @@ done
 # the profile that was actually built.
 mkdir -p "$BUILD/config/includes.chroot/etc/grt-os"
 printf '%s\n' "$PROFILE" > "$BUILD/config/includes.chroot/etc/grt-os/profile"
+# The version, from the one file that states it. os-release is written from
+# this inside the image, so the system's own name for itself and the tag a
+# release is cut from cannot say different things.
+tr -d '[:space:]' < "$ROOT/VERSION" > "$BUILD/config/includes.chroot/etc/grt-os/version"
+grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' "$BUILD/config/includes.chroot/etc/grt-os/version" \
+	|| { echo "VERSION must be x.y.z, not '$(cat "$ROOT/VERSION")'" >&2; exit 1; }
 
 # ---- build and stage this profile's installer -------------------------------
 # Compiled inside Debian trixie against the same GTK and glibc the image has.

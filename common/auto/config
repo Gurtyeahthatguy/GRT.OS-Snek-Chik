@@ -19,6 +19,12 @@ esac
 # on the command line that does nothing is a small lie, and the command line is
 # the one place where that matters most.
 
+# The ISO's publisher field names github.com/Gurtyeahthatguy, the account that
+# actually hosts the GRT repositories. It used to name github.com/grt, which is
+# an unrelated organisation — "GRT", created in 2010, sixteen public
+# repositories, nothing to do with this project — so every image built until
+# now credited a stranger in its own metadata. Checked with `gh api users/grt`.
+
 # Kernel parameters shared by both systems. Chik appends more; see
 # profiles/chik/profile.env and docs/ARCHITECTURE.md.
 #
@@ -60,7 +66,7 @@ lb config noauto \
 	--security true \
 	--backports false \
 	--iso-application "${GRT_NAME}" \
-	--iso-publisher "GRT; https://github.com/grt; -" \
+	--iso-publisher "GRT; https://github.com/Gurtyeahthatguy; -" \
 	--iso-volume "${GRT_NAME}" \
 	--bootappend-live "boot=live components quiet ${GRT_BOOTAPPEND}" \
 	"${@}"
