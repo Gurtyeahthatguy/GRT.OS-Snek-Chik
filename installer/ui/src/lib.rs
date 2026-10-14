@@ -235,6 +235,12 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         ..Default::default()
     }));
 
+    // The window's own icon, in the task bar and the alt-tab list. GTK finds it
+    // by name in the icon theme, which is why the image ships
+    // hicolor/*/apps/grt-software.png: a name with no file behind it is not an
+    // error, it is a blank square.
+    gtk::Window::set_default_icon_name("grt-software");
+
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title(format!("{} — install", w.branding.os_name))

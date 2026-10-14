@@ -11,6 +11,10 @@ Comment=Choose which GRT programs to install, and install this system to a disk.
 # installer has no frames per second to lose and a window that does not appear
 # is the only failure that matters here.
 Exec=sh -c 'pkexec env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" GSK_RENDERER=cairo /usr/bin/grt-software --gui'
-Icon=system-software-install
+# grt-software, not system-software-install. The old value was a theme name
+# borrowed from Adwaita, and Adwaita 48 does not have it: measured in the built
+# image, that line resolved to nothing and the menu entry had no icon at all.
+# This one is in the image, at eight sizes, drawn by scripts/make-installer-icon.py.
+Icon=grt-software
 Terminal=false
 Categories=System;PackageManager;

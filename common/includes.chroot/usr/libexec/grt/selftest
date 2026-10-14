@@ -151,6 +151,46 @@ echo "installer and software pool"
 # GTK 3, so libgtk-4-1 is in the image on purpose and nothing else would have
 # noticed it missing. A GTK 4 binary without it does not start and does not say
 # why where anyone looks.
+# Every menu entry's icon, because an Icon= that resolves to nothing is not an
+# error anywhere: the entry simply appears blank, and nobody files a bug about
+# a blank square. Ours was exactly that — system-software-install, a name from
+# a theme that no longer carries it.
+icon_resolves() {
+	case "$1" in
+		/*) [ -f "$1" ] && return 0 || return 1 ;;
+	esac
+	for dir in /usr/share/icons/*/*/*/ /usr/share/icons/*/*/ /usr/share/pixmaps/; do
+		for ext in png svg xpm; do
+			[ -f "$dir$1.$ext" ] && return 0
+		done
+	done
+	return 1
+}
+icons_ours=0
+icons_other_missing=""
+for entry in /usr/share/applications/*.desktop; do
+	[ -f "$entry" ] || continue
+	icon=$(grep -m1 '^Icon=' "$entry" | cut -d= -f2-)
+	[ -n "$icon" ] || continue
+	case "$(basename "$entry")" in
+		grt-*)
+			if icon_resolves "$icon"; then
+				icons_ours=$((icons_ours+1))
+			else
+				bad "menu icon: $(basename "$entry")" "Icon=$icon resolves to no file in any theme"
+			fi
+			;;
+		*)
+			# Debian's own packaging, reported and not failed: it is not this
+			# project's to fix, and a boot test that fails on it tells nobody
+			# anything useful.
+			icon_resolves "$icon" || icons_other_missing="$icons_other_missing $(basename "$entry")"
+			;;
+	esac
+done
+[ "$icons_ours" -gt 0 ] && ok "$icons_ours GRT menu icon(s) resolve"
+[ -n "$icons_other_missing" ] && none "menu icons missing from Debian's own entries:$icons_other_missing"
+
 missing=$(ldd /usr/bin/grt-software 2>/dev/null | grep "not found" | awk '{print $1}' | tr '\n' ' ')
 if [ -z "$missing" ]; then
 	ok "installer libraries all resolve"
