@@ -124,7 +124,7 @@ can still install GRT Read, because nothing has to be fetched.
 | GRT Grid | Spreadsheets | available |
 | GRT Tables | Databases | available |
 
-All eight are available: GRT.Office 0.1.1 publishes a `.deb` for each, and each one is in the
+All eight are available: GRT.Office 0.1.2 publishes a `.deb` for each, and each one is in the
 pool on the medium. GRT Bible and GRT Sentry are separate categories, below.
 
 **What choosing any of them costs, stated on the page.** The first module pulls WebKitGTK and

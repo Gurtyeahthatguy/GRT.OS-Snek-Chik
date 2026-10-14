@@ -3,7 +3,7 @@
 The suite ships as Debian packages in a flat apt repository on the medium itself. No custom
 repository to host, no signing infrastructure, and nothing installed until someone asks for it.
 
-Ten programs, all at 0.1.1, all published as releases of their own repositories:
+Ten programs, all at 0.1.2, all published as releases of their own repositories:
 
 | Module | Purpose | State | Snek | Chik |
 |---|---|---|---|---|
@@ -50,25 +50,41 @@ See `GRTSUITE.md` for the suite's own design document.
 
 ## Integration points
 
-**Ephemeral mode follows the session.** When the OS boots live with no persistence, every suite
-module starts in ephemeral mode and the option to disable it is greyed out with an explanation.
-When persistence exists, ephemeral mode is still the default but can be turned off per module.
+**Not built: ephemeral mode following the session.** The suite has an ephemeral mode — a module
+started with `--ephemeral` keeps nothing — and the design is for the OS to start every module that
+way when it boots live with no persistence, with the option greyed out and explained. Neither half
+exists yet: no module looks at the session, and the menu entries the packages install start the
+modules without the flag. On a live boot with no persistence the home directory is in RAM and is
+gone at power-off anyway, so nothing survives either way; the difference only matters once
+persistence is on.
 
-**One document root.** Suite modules write only to `~/Documents/GRT` and, under persistence, to
-the LUKS volume. Nothing writes outside it. This is what makes the Snek gaming sandbox's
-`--nofilesystem=home` meaningful in practice.
+**Where the programs write.** Each program keeps its settings and state under its own Tauri
+identifier — `~/.config/org.grt.<name>`, `~/.local/share/org.grt.<name>`, `~/.cache/org.grt.<name>`.
+The two that keep documents of their own, GRT Notes and GRT Dates, use a `GRT Notes` or
+`GRT Calendar` folder inside Documents, or in the home directory where no Documents folder is
+configured — which is the live system as it boots, since it ships no xdg-user-dirs. Anything else
+a program opens or saves, it reaches through Documents and Downloads, under whatever name the
+desktop's language gives them. That is enforced rather than described: it is what each program's
+AppArmor profile allows, and nothing else in the home is writable to it.
 
-**AppArmor profiles ship with the suite**, not with the OS. Each AppImage carries its profile;
-a build hook installs and enforces them. A suite module that gains a network feature must gain
-it in its profile too, visibly, in a diff.
+**AppArmor profiles ship with the programs**, not with the OS. Each `.deb` installs
+`/etc/apparmor.d/usr.bin.<name>` and its postinst loads it, so the confinement arrives with the
+code it describes, and `scripts/check-pool-confinement.sh` refuses to build an image whose
+packages would not do that. A module that gains a network feature must gain it in its profile
+too, visibly, in a diff.
 
-**Metadata stripping is on by default** on both systems and cannot be silently disabled — on
-Chik it cannot be disabled at all through the GUI.
+Whether the programs work under those profiles is a separate question, and it is answered by
+`scripts/test-confinement.py`: it installs all ten in a booted image, launches each, and asks the
+kernel for the running process's label. In 0.1.2 all ten run as `<name> (enforce)` with nothing
+denied. In 0.1.1 — the first release whose packages loaded their profiles at all — none of them
+started.
 
-**Shared theming and one settings surface.** A single GRT Settings panel covers suite-wide
-behaviour (ephemeral mode, metadata stripping, default document root) so the user does not
-configure seven applications separately. On Snek this panel also links to Flatseal for the
-gaming sandbox.
+**Metadata.** GRT Read rebuilds the files it saves and clears their metadata. There is no
+system-wide switch for this, on either system.
+
+**Not built: one GRT Settings panel.** The design calls for a single panel covering suite-wide
+behaviour — ephemeral mode, metadata stripping, the document folder — so that ten programs are not
+configured one by one. It does not exist; each program has its own settings.
 
 **No account, ever.** No suite module asks for a login, a sync service, or a cloud backend on
 either system. If a future GRT product needs one, it does not ship in the ISO.

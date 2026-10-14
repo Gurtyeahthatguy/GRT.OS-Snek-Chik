@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+#
+# The localised names of the two XDG folders the GRT programs may use.
+#
+# Their profiles grant @{XDG_DOCUMENTS_DIR} and @{XDG_DOWNLOAD_DIR} rather than
+# Documents and Downloads, because xdg-user-dirs names those folders in the
+# desktop's language: on an Italian system they are ~/Documenti and
+# ~/Scaricati, and a profile that says Documents confines a program to a folder
+# that does not exist. Debian's tunables define the English names; this adds
+# the others beside them.
+#
+# ASCII names only. The French and Portuguese names for Downloads carry accents,
+# and a variable here is part of every profile on the system: a value the
+# parser mishandles breaks the policy of everything, not only of GRT.
+@{XDG_DOCUMENTS_DIR}+="Documenti" "Dokumente" "Documentos"
+@{XDG_DOWNLOAD_DIR}+="Scaricati" "Descargas"

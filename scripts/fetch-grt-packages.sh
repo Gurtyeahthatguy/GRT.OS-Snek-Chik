@@ -23,9 +23,9 @@ mkdir -p "$DEST"
 
 # repo|version|space-separated package basenames (without the version and suffix)
 SOURCES=(
-	"GRT.Office|v0.1.1|grt-dates grt-graphs grt-grid grt-notes grt-paper grt-read grt-slides grt-tables"
-	"GRT.Sentry|v0.1.1|grt-sentry"
-	"GRT.Bible|v0.1.1|grt-bible"
+	"GRT.Office|v0.1.2|grt-dates grt-graphs grt-grid grt-notes grt-paper grt-read grt-slides grt-tables"
+	"GRT.Sentry|v0.1.2|grt-sentry"
+	"GRT.Bible|v0.1.2|grt-bible"
 )
 
 total=0
@@ -66,5 +66,11 @@ for entry in "${SOURCES[@]}"; do
 	rm -f "$sums"
 done
 
-printf '%s\n' "office=v0.1.1 sentry=v0.1.1 bible=v0.1.1" > "$DEST/.versions"
+# Written from SOURCES rather than restated beside it: the line this replaces
+# named the versions a second time, and a list stated twice is a list that
+# disagrees with itself the first time only one copy is edited.
+for entry in "${SOURCES[@]}"; do
+	IFS='|' read -r repo version _ <<<"$entry"
+	printf '%s=%s ' "$repo" "$version"
+done | sed 's/ $/\n/' > "$DEST/.versions"
 echo "ok: $total package(s) in vendor/grt ($(du -sh "$DEST" | cut -f1))"
