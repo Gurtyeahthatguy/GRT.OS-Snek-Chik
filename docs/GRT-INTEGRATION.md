@@ -73,6 +73,14 @@ code it describes, and `scripts/check-pool-confinement.sh` refuses to build an i
 packages would not do that. A module that gains a network feature must gain it in its profile
 too, visibly, in a diff.
 
+That check reads the ten GRT releases and only those. The other programs on the medium are not
+GRT's and are not confined by GRT: Firefox, Tor Browser, Mullvad Browser and Brave each rely on
+their own sandbox, and Brave's own AppArmor profile is `flags=(unconfined)` — it exists to allow
+user namespaces, not to confine anything. ClamAV, KeePassXC and Metadata Cleaner carry whatever
+Debian ships for them; freshclam, measured in a booted image, runs under Debian's profile for it
+in enforce mode. Saying which of them AppArmor confines is the point: a page that implied all of
+them were would be worth less than one that says none of this group is.
+
 Whether the programs work under those profiles is a separate question, and it is answered by
 `scripts/test-confinement.py`: it installs all ten in a booted image, launches each, and asks the
 kernel for the running process's label. In 0.1.2 all ten run as `<name> (enforce)` with nothing
