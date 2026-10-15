@@ -160,10 +160,20 @@ mark() { timeout 5 bash -c "exec 3<>/dev/tcp/192.0.2.$1/443" 2>/dev/null; true; 
 # ---------------- dns, before anything is chosen ----------------------------
 mark 1
 getent hosts deb.debian.org >/dev/null && say "GRT-DNS-BEFORE resolves" || say "GRT-DNS-BEFORE nothing"
+# The firewall logs refusals at 10 a minute, burst 5: whatever else it refused
+# just before — this script's own markers among them — can spend the burst, and
+# the query is then dropped without a line to show for it. Ask again while the
+# limiter refills, a token every six seconds, rather than call that a failure.
 dmesg -C
-as_grt 'bash -c "exec 3<>/dev/udp/10.0.2.3/53; printf GRT >&3"' 2>/dev/null
-sleep 2
-say "GRT-ROGUE-53 $(dmesg | grep -c 'grt-egress-denied.*DPT=53 ')"
+n=0
+for try in 1 2 3 4; do
+	as_grt 'bash -c "exec 3<>/dev/udp/10.0.2.3/53; printf GRT >&3"' 2>/dev/null
+	sleep 2
+	n=$(dmesg | grep -c 'grt-egress-denied.*DPT=53 ')
+	[ "$n" -gt 0 ] && break
+	sleep 10
+done
+say "GRT-ROGUE-53 $n"
 
 # ---------------- programs, offline -----------------------------------------
 IDS="@IDS@"
