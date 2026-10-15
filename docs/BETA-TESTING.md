@@ -1,4 +1,4 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 3: the complete test list
+# GRT Snek OS / GRT Chik OS — 0.1.0 beta 4: the complete test list
 
 Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
 automated tests in virtual machines, but it has **never run on real hardware** — that is what we
@@ -6,11 +6,18 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta3-amd64.iso` | `0ecf326ac55212ba056547ef7e8831a3b0867022886c211daeb2589138842c2a` |
-| `grt-chik-os-0.1.0-beta3-amd64.iso` | `483ed5b8b7621b5651c42d810c34d0c360d90c9e1a624407ee5f25d4eea43c4a` |
+| `grt-snek-os-0.1.0-beta4-amd64.iso` | `4221eadf457caaf3cb5632f6e897762f2eb5686172fac5874b0b761d4a989f47` |
+| `grt-chik-os-0.1.0-beta4-amd64.iso` | `a814d7c956f040b514013b67b86a61ec75d3b465693e54e37b072d30c074d477` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
+
+**What changed in beta 4: the look.** Every icon on the desktop is now yellow and black, and
+vector, so it is sharp at any size — in beta 3 most icons were blurred pictures, because the
+part of GTK that draws vector icons was missing from the image. "GRT" and every window title are
+written in Old English blackletter. The login screen of an installed system, which was a white box,
+is dark with yellow like the rest. Nothing else changed: everything you tested on beta 3 behaves
+the same. The new look has its own section, **K**, below.
 
 **What changed in beta 3.** In beta 1 and beta 2, clicking "GRT Software" did nothing at all:
 the menu entry called `pkexec`, which was not installed. Fixed — and the first-run window,
@@ -32,7 +39,7 @@ else applies to both, and **should be done on both** if you can.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-beta3-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-beta4-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
@@ -53,8 +60,8 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | B-01 | Boot the stick with **UEFI and Secure Boot ON** | Boots without asking to disable Secure Boot |
 | B-02 | Boot the stick with UEFI, Secure Boot OFF | Boots |
 | B-03 | Boot in **legacy BIOS/CSM** mode, if the machine has it | Boots |
-| B-04 | Look at the boot menu | The system's logo, its name in yellow on black, and an entry "Start with encrypted persistence" |
-| B-04b | Look at the login screen of an **installed** system (section 9) | The logo on a near-black background |
+| B-04 | Look at the boot menu | The system's logo, its name in yellow Old English (blackletter) lettering on black, and an entry "Start with encrypted persistence" |
+| B-04b | Look at the login screen of an **installed** system (section 9) | The logo on a near-black background, and a dark login box with yellow highlights — not a white one |
 | B-04c | `cat /etc/os-release` on any system | `LOGO=grt-os`, and that icon exists at 8 sizes |
 | B-05 | Wait at the menu without touching anything | The default entry starts by itself after the timeout |
 | B-06 | Time from menu to desktop | Note it. Chik is expected to be slower (all CPU mitigations; SMT off where needed) |
@@ -99,6 +106,22 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | L-10 | **Self test**: `sudo /usr/libexec/grt/selftest > selftest.txt 2>&1` | Ends with `GRT-SELFTEST-RESULT: PASS`. **Send us the file either way** |
 | L-11 | Time and date | Correct after connecting to the network (NTP) |
 | L-12 | The installer opens by itself at first login | The "GRT Software" window appears a few seconds after the desktop, once, with no password asked (live system) |
+
+## K. The look — new in beta 4
+
+Screenshots are the best report here. A screenshot: the Print Screen key, or
+`xfce4-screenshooter`.
+
+| ID | Test | Expected |
+|---|---|---|
+| K-01 | Open the Applications menu, Thunar (the file manager) and Settings | Every icon is yellow and black. Note any icon that is a blank square, a blurred picture, or still in its old colours |
+| K-02 | Make the screen bigger or smaller (Settings → Display), or zoom a Thunar window (Ctrl and +) | Icons stay sharp at every size |
+| K-03 | Look at the title bar of Thunar, the terminal and Settings | The title is in yellow Old English (blackletter) lettering |
+| K-04 | Look at the title bar of the "GRT Software" window | "GRT Snek OS — install" (or Chik) in blackletter, and under it a small line in ordinary lettering |
+| K-05 | Click a file in Thunar; point at an entry of the Applications menu | The highlighted row is dark gold with yellow text, and its icon is still clearly visible |
+| K-06 | Settings → Appearance, and Settings → Window Manager | Style "GRT", Icons "GRT"; window theme "GRT" |
+| K-07 | `fc-match "Old English Text MT"` in a terminal | `UnifrakturMaguntia-Book.ttf: "UnifrakturMaguntia" "Book"` — the free blackletter that stands in for it |
+| K-08 | Anything you have to read quickly — menus, buttons, dialogs, documents | Ordinary lettering, not blackletter. Tell us if anything you need to read is hard to read |
 
 ## I. The installer ("GRT Software" in the menu)
 
@@ -251,6 +274,9 @@ Persistence.
 - Encrypted DNS and hotel/train sign-in pages do not mix.
 - Bluetooth is in neither image yet (on Chik it never will be).
 - Proprietary GPU drivers are never installed by the installer.
+- Both systems have the same desktop wallpaper, the snake flag; Chik does not have its own yet.
+- Menus, buttons and dialogs are in ordinary lettering on purpose (test K-08): blackletter is for
+  "GRT" and window titles.
 
 ## What was already tested, in virtual machines
 
@@ -275,6 +301,9 @@ virtual machine, not read off a configuration file:
   that server nor the internet can be reached, on both systems — the kill switch, measured. The
   private key is in NetworkManager's 0600 file and nowhere else.
 - The self test passes with everything installed, on both.
+- The look, on both: icons drawn as vectors in yellow and black, every window title in
+  blackletter (the installer's included), the GTK 3 and GTK 4 themes loading without a single
+  error, and an installed system's login screen in the same theme.
 - Disk installation (encrypted and plain) boots under Secure Boot.
 
 **Never tested, and what we need from you:** any real hardware at all — Wi-Fi, sound, suspend,
