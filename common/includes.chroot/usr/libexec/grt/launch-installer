@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Opens the installer's window with the rights it needs, and says so when it
+# cannot.
+#
+# The menu entry used to carry this logic as one long Exec= line, and when the
+# command at the heart of it turned out not to be installed, the entry did
+# nothing: no window, no error, nothing on any screen. Beta testers reported it
+# as "I can't open GRT Software", which is exactly what it looked like.
+#
+# So the logic lives here, in one place, and every path it can take ends in
+# something the person can see.
+set -u
+
+BIN=/usr/bin/grt-software
+# GSK_RENDERER=cairo because this runs on whatever hardware it was booted on,
+# including a virtual machine with no GPU, where GTK 4's GL renderer fails. An
+# installer has no frames per second to lose and a window that does not appear
+# is the only failure that matters here.
+ENVV="DISPLAY=${DISPLAY:-:0} XAUTHORITY=${XAUTHORITY:-$HOME/.Xauthority} GSK_RENDERER=cairo"
+
+# Already root — the installer started from a root shell, or from the first-run
+# hook on a system that has no password to ask for.
+if [ "$(id -u)" = 0 ]; then
+	exec env $ENVV "$BIN" --gui "$@"
+fi
+
+if command -v pkexec >/dev/null 2>&1; then
+	# pkexec clears the environment, so the few variables a window needs are
+	# passed through env. 126 is "the person said no, or was not allowed";
+	# that is an answer, and it is not this script's business to argue with
+	# it. 127 is "it could not be run at all", which is the case worth
+	# falling back from.
+	# shellcheck disable=SC2086
+	pkexec env $ENVV "$BIN" --gui "$@"
+	rc=$?
+	[ "$rc" = 127 ] || exit "$rc"
+fi
+
+# No pkexec, or pkexec could not run anything. A terminal with sudo asks for
+# the password where the person can see the question: on the live system sudo
+# needs none, on an installed system it asks. Either way something opens.
+if command -v xfce4-terminal >/dev/null 2>&1; then
+	exec xfce4-terminal --title="GRT Software" \
+		--command="sh -c 'echo \"Opening the installer as root.\"; sudo env $ENVV $BIN --gui; echo; echo \"Closed. Press enter.\"; read x'"
+fi
+
+# Not even a terminal. Say it on standard error, which the session log keeps.
+echo "grt-software: cannot become root: no pkexec and no terminal to ask in" >&2
+exit 1

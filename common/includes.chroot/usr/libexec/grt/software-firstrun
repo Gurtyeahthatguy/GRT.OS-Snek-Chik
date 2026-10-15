@@ -11,4 +11,15 @@ set -eu
 mkdir -p "$HOME/.config/grt"
 touch "$HOME/.config/grt/.firstrun-done"
 
-exec xfce4-terminal --title="GRT software" --command="/usr/bin/grt-software"
+# The same thing the menu entry opens: the window, as root.
+#
+# This used to open a terminal running the installer as the person who logged
+# in, which cannot install anything — it printed "Not running as root, so
+# nothing was changed" and waited. The first thing a new system showed was a
+# terminal that could not do the one thing it was offering.
+#
+# The agent that shows the password dialog has only just been started by the
+# session, so give it a moment to register with polkitd: a request made before
+# it does is refused outright.
+sleep 5
+exec /usr/libexec/grt/launch-installer

@@ -117,6 +117,34 @@ for i in $(seq 1 40); do for c in /var/run/lightdm/grt/xauthority /home/grt/.Xau
 B=/run/user/$(id -u grt)/bus
 for i in $(seq 1 20); do [ -S $B ] && break; sleep 3; done
 as_grt() { su grt -c "cd; DISPLAY=:0 XAUTHORITY=$XA DBUS_SESSION_BUS_ADDRESS=unix:path=$B $1"; }
+
+# ---------------- the installer, opened the way a person meets it -------------
+# Not the binary as root, and not su from outside the session either: the
+# session lightdm logged grt into, running its own autostart. That starts the
+# polkit agent and the first-run, which opens the installer through the same
+# launcher the menu entry uses. polkit decides from the session the request
+# comes from — live-config's rule grants the live user root without a prompt
+# only in a local, active session — so a request from anywhere else measures
+# a different system. The first beta's menu entry named pkexec, which was not
+# installed, and every test until this one ran /usr/bin/grt-software as root,
+# which worked and proved nothing about the one path anybody uses.
+say "GRT-PKEXEC $(command -v pkexec || echo MISSING)"
+say "GRT-AGENT $(grep -m1 '^Exec=' /etc/xdg/autostart/grt-polkit-agent.desktop 2>/dev/null | cut -d= -f2- || echo MISSING)"
+say "GRT-LIVE-RULE $(grep -c 'polkit.Result.YES' /usr/share/polkit-1/rules.d/sudo_on_live.rules 2>/dev/null)"
+for i in $(seq 1 45); do pgrep -f 'grt-software --gui' >/dev/null && break; sleep 2; done
+GP=$(pgrep -f 'grt-software --gui' | head -1)
+if [ -n "$GP" ]; then
+  say "GRT-FIRSTRUN-UP yes user=$(ps -o user= -p $GP | tr -d ' ') session=$(cat /proc/$GP/sessionid 2>/dev/null)"
+  sleep 8
+  say GRT-SHOT-INSTALLER
+  sleep 6
+else
+  say "GRT-FIRSTRUN-UP no"
+fi
+say "GRT-AGENT-UP $(pgrep -u grt -x lxpolkit >/dev/null && echo yes || echo no)"
+say "GRT-SESSION-LOG $(grep -aiE 'pkexec|polkit|launch-installer|grt-software' /home/grt/.xsession-errors 2>/dev/null | tail -3 | tr '\n' '|' | head -c 300)"
+pkill -f 'grt-software --gui'
+
 # The network, before anything that measures it. It came up well after the
 # desktop the first time this ran — eighty seconds was not enough — and every
 # DNS check before it then measured an unplugged cable.
@@ -287,6 +315,27 @@ say GRT-DONE
 """
 
 
+def screendump(qmp_path: str, png: Path):
+    import json
+    import socket
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(20)
+    s.connect(qmp_path)
+    f = s.makefile("rw", encoding="utf-8", newline="\n")
+    f.readline()
+
+    def cmd(o):
+        f.write(json.dumps(o) + "\n")
+        f.flush()
+        while True:
+            msg = json.loads(f.readline())
+            if "event" not in msg:
+                return msg
+
+    cmd({"execute": "qmp_capabilities"})
+    return cmd({"execute": "screendump", "arguments": {"filename": str(png), "format": "png"}})
+
+
 def read_pcap(path: Path):
     """(time, family, proto, src, dst, sport, dport, tcp_flags) per frame."""
     data = path.read_bytes() if path.exists() else b""
@@ -369,16 +418,24 @@ def main():
            "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
            "-object", f"filter-dump,id=f0,netdev=n0,file={pcap}",
            "-display", "none", "-vga", "std",
-           "-serial", f"file:{ser}", "-no-reboot"]
+           "-serial", f"file:{ser}", "-qmp", f"unix:{work}/qmp.sock,server,nowait", "-no-reboot"]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"booting {name} ({profile}){' with KVM' if accel else ''}; "
           f"{len(ids)} programs, DNS, VPN{' (Snek kill switch off)' if snek_ks == 'off' else ''}")
 
+    shot = out / f"catalog-installer-{name}.png"
+    if shot.exists():
+        shot.unlink()
     start = time.time()
     text = ""
     while time.time() - start < TIMEOUT:
-        time.sleep(10)
+        time.sleep(3)
         text = ser.read_text(errors="replace") if ser.exists() else ""
+        if "GRT-SHOT-INSTALLER" in text and not shot.exists():
+            try:
+                screendump(str(work / "qmp.sock"), shot)
+            except Exception as e:
+                print(f"   screendump failed: {e}")
         if "GRT-DONE" in text or proc.poll() is not None:
             break
     proc.terminate()
@@ -506,6 +563,18 @@ def main():
               field("GRT-FLATPAK-FLATSEAL"))
         steam = field("GRT-FLATPAK-STEAM") or ""
         check("!home" in steam and "devices=dri" in steam, "Steam's restrictions are in force", steam)
+    # The installer, opened the way a person meets it
+    check(field("GRT-PKEXEC") not in (None, "MISSING"), "pkexec is on the medium", field("GRT-PKEXEC"))
+    check(field("GRT-AGENT") not in (None, "", "MISSING"), "an authentication agent is configured to start",
+          field("GRT-AGENT"))
+    check(field("GRT-AGENT-UP") == "yes", "and the session started it")
+    fr = field("GRT-FIRSTRUN-UP") or ""
+    check(fr.startswith("yes") and "user=root" in fr,
+          "at first login the session opens the installer by itself, as root", fr or "(nothing started)")
+    if not fr.startswith("yes"):
+        print(f"        session log: {field('GRT-SESSION-LOG')}")
+    print(f"        the screen at that moment: {shot if shot.exists() else 'not taken'}")
+
     db = field("GRT-CLAM-DB") or ""
     check("daily" in db and "main" in db, "freshclam fetched ClamAV's signatures through the firewall", db)
     print(f"        freshclam runs as: {field('GRT-CLAM-FRESHCLAM-LABEL')}")

@@ -2,15 +2,12 @@
 Type=Application
 Name=GRT Software
 Comment=Choose which GRT programs to install, and install this system to a disk. Works offline.
-# pkexec env, not plain pkexec: pkexec clears the environment, and a GTK program
-# with no DISPLAY and no XAUTHORITY does not open a window — it exits, and the
-# menu entry looks like it does nothing at all.
-#
-# GSK_RENDERER=cairo because this runs on whatever hardware it was booted on,
-# including a virtual machine with no GPU, where GTK 4's GL renderer fails. An
-# installer has no frames per second to lose and a window that does not appear
-# is the only failure that matters here.
-Exec=sh -c 'pkexec env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" GSK_RENDERER=cairo /usr/bin/grt-software --gui'
+# One command, which is a script: /usr/libexec/grt/launch-installer. This line
+# used to be the whole mechanism — `sh -c 'pkexec env ... grt-software --gui'`
+# — and pkexec was not installed, so the entry ran a command that did not
+# exist and nothing happened at all. A menu entry is a bad place to keep logic
+# that can fail: nobody sees its standard error.
+Exec=/usr/libexec/grt/launch-installer
 # grt-software, not system-software-install. The old value was a theme name
 # borrowed from Adwaita, and Adwaita 48 does not have it: measured in the built
 # image, that line resolved to nothing and the menu entry had no icon at all.

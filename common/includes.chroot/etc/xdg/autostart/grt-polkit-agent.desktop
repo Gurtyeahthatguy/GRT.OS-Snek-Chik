@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Authentication agent
+Comment=Shows the password dialog when a program asks to act as root
+# lxpolkit's own autostart entry carries NotShowIn=...;XFCE;... — it is written
+# for LXDE and excludes every other desktop, this one included. So it ships an
+# agent that never starts, polkitd refuses every request that needs
+# authentication, and a program that asks for root gets nothing. This entry is
+# the same agent with the one line that matters changed.
+Exec=lxpolkit
+TryExec=lxpolkit
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

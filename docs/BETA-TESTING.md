@@ -93,7 +93,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | L-09 | (Chik) `cat /proc/sys/kernel/modules_disabled` after the desktop is up | `1` |
 | L-10 | **Self test**: `sudo /usr/libexec/grt/selftest > selftest.txt 2>&1` | Ends with `GRT-SELFTEST-RESULT: PASS`. **Send us the file either way** |
 | L-11 | Time and date | Correct after connecting to the network (NTP) |
-| L-12 | The installer opens by itself at first login | "GRT Software" window appears once |
+| L-12 | The installer opens by itself at first login | The "GRT Software" window appears a few seconds after the desktop, once, with no password asked (live system) |
 
 ## I. The installer ("GRT Software" in the menu)
 
@@ -101,7 +101,7 @@ Nothing is written until the last page. It can be reopened at any time.
 
 | ID | Test | Expected |
 |---|---|---|
-| I-01 | Open it from the menu | Asks for authorisation, then opens |
+| I-01 | Open it from the menu (Applications → System → GRT Software) | Live system: opens with no password. Installed system: a password dialog appears first, then it opens. **If nothing at all happens, that is the bug beta 2 had — report it** |
 | I-02 | Go through every page with Next and Back | All pages readable, nothing cut off, Back keeps your choices |
 | I-03 | (Chik) First page after welcome | The threat-model page: says what Chik does **not** protect against and names Tails and Qubes |
 | I-04 | Graphics page | (Chik) states proprietary drivers are never installed; (Snek) explains how to add them yourself |

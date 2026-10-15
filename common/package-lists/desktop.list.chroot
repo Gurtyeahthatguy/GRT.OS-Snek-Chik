@@ -37,8 +37,30 @@ xfce4-screensaver
 lightdm
 lightdm-gtk-greeter
 dbus-x11
-polkitd
 sudo
+
+# --- asking for root, from a window ---
+# polkitd is the daemon that decides. It is not enough on its own, and the
+# first beta proved it twice over:
+#
+# pkexec is a separate package in trixie, and without it the menu entry ran a
+# command that did not exist. Clicking "GRT Software" did nothing at all — no
+# window, no error, nothing — on every image built so far. 61 KiB.
+#
+# lxpolkit is the authentication agent: the thing that actually shows the
+# password dialog. polkitd refuses any request that needs authentication when
+# no agent is registered, so on an installed system — where the account has a
+# password — the menu entry would have gone on doing nothing even with pkexec
+# present. It is the lightest of the agents Debian offers (47 KiB, plus
+# lxsession-data) and the only one that adds no daemon; mate-polkit would have
+# brought accountsservice with it.
+#
+# Its own autostart file says NotShowIn=XFCE, so it would never start here:
+# includes.chroot/etc/xdg/autostart/grt-polkit-agent.desktop starts it, and the
+# selftest checks that an agent is both installed and startable in this session.
+polkitd
+pkexec
+lxpolkit
 
 # --- network ---
 network-manager

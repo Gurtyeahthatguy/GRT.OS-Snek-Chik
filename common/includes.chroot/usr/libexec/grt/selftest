@@ -260,6 +260,72 @@ for entry in /usr/share/applications/*.desktop; do
 done
 [ "$icons_ours" -gt 0 ] && ok "$icons_ours GRT menu icon(s) resolve"
 
+# And what each of our entries actually runs. A menu entry naming a program
+# that is not installed does nothing when it is clicked, reports nothing, and
+# looks exactly like a broken installer: the first beta shipped with
+# Exec=...pkexec... and no pkexec in the image, and that is what the testers
+# met. The icon was checked; the command was not.
+exec_bad=""
+exec_ok=0
+for entry in /usr/share/applications/grt-*.desktop /etc/xdg/autostart/grt-*.desktop; do
+	[ -f "$entry" ] || continue
+	line=$(grep -m1 '^Exec=' "$entry" | cut -d= -f2-)
+	# The first word that is not a shell wrapper or an assignment.
+	for word in $line; do
+		case "$word" in
+			sh|/bin/sh|bash|-c|env|*=*) continue ;;
+			%*) break ;;
+		esac
+		prog="$word"
+		break
+	done
+	[ -n "${prog:-}" ] || continue
+	case "$prog" in
+		/*) [ -x "$prog" ] || exec_bad="$exec_bad $(basename "$entry"):$prog" ;;
+		*)  command -v "$prog" >/dev/null 2>&1 || exec_bad="$exec_bad $(basename "$entry"):$prog" ;;
+	esac
+	exec_ok=$((exec_ok+1))
+	unset prog
+done
+if [ -z "$exec_bad" ]; then
+	ok "all $exec_ok GRT menu entries run a program this system has"
+else
+	bad "menu entries" "these name a program that is not installed:$exec_bad"
+fi
+
+# Asking for root from a window takes three things, and the first beta had one
+# of them. polkitd decides; pkexec asks it; an authentication agent shows the
+# dialog. Without the agent polkitd refuses anything that needs a password,
+# which on an installed system is this.
+command -v pkexec >/dev/null 2>&1 \
+	&& ok "pkexec is installed, so a window can ask to act as root" \
+	|| bad "pkexec" "not installed; the installer's menu entry can do nothing"
+agent=""
+for a in /usr/bin/lxpolkit /usr/bin/lxqt-policykit-agent /usr/lib/*/polkit-mate/polkit-mate-authentication-agent-1 \
+         /usr/lib/*/libexec/polkit-kde-authentication-agent-1; do
+	[ -x "$a" ] && agent="$a" && break
+done
+if [ -z "$agent" ]; then
+	bad "polkit agent" "none installed; nothing can show the password dialog"
+else
+	# Installed is not started. lxpolkit's own autostart file excludes XFCE,
+	# so the package alone leaves an agent that never runs.
+	startable=""
+	for d in /etc/xdg/autostart/*.desktop; do
+		grep -q "^Exec=$(basename "$agent")\|^Exec=$agent" "$d" 2>/dev/null || continue
+		case "$(grep -m1 '^NotShowIn=' "$d" | cut -d= -f2-)" in
+			*XFCE*) continue ;;
+		esac
+		show=$(grep -m1 '^OnlyShowIn=' "$d" | cut -d= -f2-)
+		case "${show:-XFCE}" in
+			*XFCE*) startable="$d"; break ;;
+		esac
+	done
+	[ -n "$startable" ] \
+		&& ok "polkit agent $(basename "$agent") starts in this session ($(basename "$startable"))" \
+		|| bad "polkit agent" "$agent is installed and no autostart entry will start it in XFCE"
+fi
+
 # The system's own logo. os-release names it by icon name, which is the field's
 # purpose and also the way to get it wrong quietly: a LOGO= that resolves to
 # nothing draws a blank square in the greeter and the About dialog, and nothing
