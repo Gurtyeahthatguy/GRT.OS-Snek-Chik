@@ -1,4 +1,4 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 2: the complete test list
+# GRT Snek OS / GRT Chik OS — 0.1.0 beta 3: the complete test list
 
 Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
 automated tests in virtual machines, but it has **never run on real hardware** — that is what we
@@ -6,11 +6,16 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta2-amd64.iso` | `69a7d7e058d9236c9c3825ca4328c9a303e761742fc5362fd54ee3a493756a3f` |
-| `grt-chik-os-0.1.0-beta2-amd64.iso` | `dfd7308648b06a6d9c457f9937b3898c76de1fce03426933a495cfa702e1f9a9` |
+| `grt-snek-os-0.1.0-beta3-amd64.iso` | `0ecf326ac55212ba056547ef7e8831a3b0867022886c211daeb2589138842c2a` |
+| `grt-chik-os-0.1.0-beta3-amd64.iso` | `483ed5b8b7621b5651c42d810c34d0c360d90c9e1a624407ee5f25d4eea43c4a` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
+
+**What changed in beta 3.** In beta 1 and beta 2, clicking "GRT Software" did nothing at all:
+the menu entry called `pkexec`, which was not installed. Fixed — and the first-run window,
+which used to be a terminal that could not install anything, is now the real installer window.
+If you reported "the installer does not open", please try again (tests I-01 and L-12).
 
 Every test has an ID. Tests marked **(Snek)** or **(Chik)** apply to that system only; everything
 else applies to both, and **should be done on both** if you can.
@@ -27,7 +32,7 @@ else applies to both, and **should be done on both** if you can.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-beta2-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-beta3-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
