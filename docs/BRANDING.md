@@ -200,6 +200,11 @@ theme GRT for GTK 4 as well; without this directory GTK 4 would fall back to its
 default without a word. The hook fails the build if a later libgtk-4 stops
 carrying the stylesheet this one imports.
 
+**The login screen** of an installed system uses the same theme and icons
+(`/etc/lightdm/lightdm-gtk-greeter.conf.d/10-grt.conf`). Until beta 4 it named
+"Adwaita-dark", which GTK 3 on trixie cannot find, and drew a white box with a
+blue focus ring; the selftest now checks that both names it gives exist.
+
 **Window frames — `/usr/share/themes/GRT/xfwm4`.** xfwm4's Default frame, which
 takes its colours from the GTK theme, with the title in yellow (`#ffcc00`
 active, `#8a6d00` inactive).

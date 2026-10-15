@@ -347,6 +347,15 @@ case "$greeter_bg" in
 	"") none "no greeter background configured" ;;
 	*)  ok "the login screen's background is the colour $greeter_bg" ;;
 esac
+# A theme the greeter names and cannot find is an error nowhere: GTK draws plain
+# Adwaita and says nothing. "Adwaita-dark" was named here for three betas.
+greeter_theme=$(sed -n 's/^theme-name *= *//p' /etc/lightdm/lightdm-gtk-greeter.conf.d/*.conf 2>/dev/null | tail -1)
+greeter_icons=$(sed -n 's/^icon-theme-name *= *//p' /etc/lightdm/lightdm-gtk-greeter.conf.d/*.conf 2>/dev/null | tail -1)
+if [ -r "/usr/share/themes/$greeter_theme/gtk-3.0/gtk.css" ] && [ -r "/usr/share/icons/$greeter_icons/index.theme" ]; then
+	ok "the login screen's theme and icons exist: $greeter_theme, $greeter_icons"
+else
+	bad "login screen" "names theme '$greeter_theme' and icons '$greeter_icons'; GTK cannot find one of them and would draw plain Adwaita"
+fi
 [ -n "$icons_other_missing" ] && none "menu icons missing from Debian's own entries:$icons_other_missing"
 
 missing=$(ldd /usr/bin/grt-software 2>/dev/null | grep "not found" | awk '{print $1}' | tr '\n' ' ')
