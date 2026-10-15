@@ -56,9 +56,17 @@ grt-os/
 │   └── hooks/                    build-time scripts
 ├── profiles/
 │   ├── snek/                     gaming context, driver choice, Flatpak overrides
-│   └── chik/                     stricter sysctl, module blacklist, VPN kill switch
-├── installer/                    one installer, driven by a per-profile manifest
+│   └── chik/                     stricter sysctl, module blacklist, no plaintext DNS
+├── installer/                    one core, one window, two binaries — one per system
+│   └── manifests/software.yaml   what the installer offers: browsers, VPN providers,
+│                                 the suite, antivirus, tools, gaming
+├── packages/                     the few files GRT wraps around programs that are
+│   └── third-party.lock          neither GRT's nor Debian's — Tor Browser, Mullvad
+│                                 Browser, Brave — each pinned by sha256
+├── assets/                       the two systems' logos, as drawn
+├── scripts/                      fetching, checking, and the tests that boot an image
 └── docs/
+    ├── BETA-TESTING.md           the complete list for the first testers
     ├── PRIORITIES.md             the tie-breaker list and its trade-offs
     ├── ARCHITECTURE.md           how the profiles differ, and why
     ├── INSTALLER.md              custom installer design
@@ -74,7 +82,7 @@ grt-os/
 - [GRT Snek OS design](GRT%20Snek%20OS/DESIGN.md)
 - [GRT Chik OS design](GRT%20Chik%20OS/DESIGN.md)
 - [Shared architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Branding](docs/BRANDING.md) · [Licensing](docs/LICENSING.md)
+- [Beta testing](docs/BETA-TESTING.md) · [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Branding](docs/BRANDING.md) · [Licensing](docs/LICENSING.md)
 
 ## Maintenance
 

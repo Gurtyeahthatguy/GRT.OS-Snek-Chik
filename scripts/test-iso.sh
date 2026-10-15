@@ -102,7 +102,10 @@ qemu-system-x86_64 \
 # overriding the colours the whole time. A claim about what a screen shows is
 # checked by looking at the screen.
 sleep "${GRT_MENU_WAIT:-$([ -n "$ACCEL" ] && echo 7 || echo 30)}"
-MENU_PNG="$OUT/bootmenu-$(basename "$ISO" .iso).png"
+NAME="$(basename "$ISO" .iso)"
+MENU_PNG="$OUT/bootmenu-$NAME.png"
+# Named after the image too, and for the same reason as the serial log below.
+SB_PNG="$OUT/secureboot-$NAME.png"
 screendump "$WORK/qmp" "$MENU_PNG" && echo "   boot menu: $MENU_PNG" \
 	|| echo "   boot menu: screenshot failed"
 
@@ -117,7 +120,7 @@ sleep "${GRT_BOOT_WAIT:-240}"
 # and QMP over a unix socket needs no socat. python3 is already a build-host
 # requirement.
 mkdir -p "$ROOT/out/test"
-python3 - "$WORK/qmp" "$ROOT/out/test/secureboot.png" <<'PYEOF'
+python3 - "$WORK/qmp" "$SB_PNG" <<'PYEOF'
 import json, socket, sys
 sock_path, out_path = sys.argv[1], sys.argv[2]
 s = socket.socket(socket.AF_UNIX)
@@ -147,13 +150,13 @@ PYEOF
 
 kill "$(cat "$WORK/qemu.pid")" 2>/dev/null || true
 
-if [ -s "$OUT/secureboot.png" ]; then
-	echo "   screenshot: out/test/secureboot.png"
+if [ -s "$SB_PNG" ]; then
+	echo "   screenshot: $SB_PNG"
 	# Asserted, not left for a human to squint at. The last time this produced a
 	# black frame it was read as a broken graphical session; it was a screenshot
 	# taken too early. A number decides it now, and the number is printed either
 	# way so a wrong threshold is visible rather than silent.
-	python3 - "$OUT/secureboot.png" <<'PYEOF' || SB_FAILED=1
+	python3 - "$SB_PNG" <<'PYEOF' || SB_FAILED=1
 import sys
 from PIL import Image
 
@@ -186,7 +189,7 @@ if frac < 0.30:
 print("   ok: the desktop is up")
 PYEOF
 	if [ "${SB_FAILED:-0}" = "1" ]; then
-		echo "   Look at out/test/secureboot.png: a shim error or a grub rescue"
+		echo "   Look at $SB_PNG: a shim error or a grub rescue"
 		echo "   prompt is a real failure; a plain black frame is usually the wait."
 	fi
 else
@@ -214,7 +217,10 @@ CMDLINE=$(grep -m1 -o 'boot=live[^"]*' "$WORK/grub.cfg" | head -1 \
 [ -n "$CMDLINE" ] || { echo "could not read the command line from the ISO" >&2; exit 1; }
 echo "   command line from the ISO: $CMDLINE"
 
-SERIAL="$OUT/selftest.log"
+# Named after the image. It used to be one fixed name for every run, so two
+# runs at once wrote over each other's serial log — and the report for one
+# system was then read out of the other system's boot. Found exactly that way.
+SERIAL="$OUT/selftest-$NAME.log"
 : > "$SERIAL"
 # A boot that hangs must end by itself: without this the whole test waits forever
 # and reports nothing.

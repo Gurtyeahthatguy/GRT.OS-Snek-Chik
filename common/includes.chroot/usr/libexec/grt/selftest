@@ -76,17 +76,31 @@ systemctl is-active --quiet systemd-resolved \
 [ "$(readlink /etc/resolv.conf)" = "../run/systemd/resolve/stub-resolv.conf" ] \
 	&& ok "/etc/resolv.conf points every program at the stub" \
 	|| bad "/etc/resolv.conf" "is $(readlink /etc/resolv.conf || echo 'not a link'), not resolved's stub"
-rstatus=$(resolvectl status 2>/dev/null)
-if echo "$rstatus" | grep -q "Fallback DNS"; then
-	bad "DNS fallback" "resolved would fall back to servers nobody chose: $(echo "$rstatus" | grep -A1 'Fallback DNS' | tr -s ' ' | tr '\n' ' ')"
+# Asked of resolved itself, over its bus, rather than read off the text
+# `resolvectl status` prints. That text is laid out per link, and early in a
+# boot — which is exactly when this runs under systemd.run — there is no link
+# yet and the lines these checks looked for are simply absent: the first run
+# of this on a finished image reported that LLMNR was on, on a system where it
+# was off, because the word was missing rather than present.
+rprop() {
+	busctl --no-pager get-property org.freedesktop.resolve1 /org/freedesktop/resolve1 \
+		org.freedesktop.resolve1.Manager "$1" 2>/dev/null
+}
+case "$(rprop FallbackDNS)" in
+	"a(iiay) 0") ok "no fallback resolver" ;;
+	"")          none "resolved did not answer on its bus; fallback not checked" ;;
+	*)           bad "DNS fallback" "resolved would fall back to servers nobody chose: $(rprop FallbackDNS)" ;;
+esac
+llmnr=$(rprop LLMNR); mdns=$(rprop MulticastDNS)
+if [ -z "$llmnr$mdns" ]; then
+	none "resolved did not answer on its bus; LLMNR and mDNS not checked"
+elif [ "$llmnr" = 's "no"' ] && [ "$mdns" = 's "no"' ]; then
+	ok "LLMNR and multicast DNS off"
 else
-	ok "no fallback resolver"
+	bad "LLMNR/mDNS" "resolved announces or asks names on the local network (LLMNR=$llmnr mDNS=$mdns)"
 fi
-echo "$rstatus" | grep -q -- "-LLMNR" && echo "$rstatus" | grep -q -- "-mDNS" \
-	&& ok "LLMNR and multicast DNS off" \
-	|| bad "LLMNR/mDNS" "resolved announces or asks names on the local network"
 if [ -r /etc/systemd/resolved.conf.d/50-grt-dns.conf ]; then
-	echo "$rstatus" | grep -q "+DNSOverTLS" \
+	[ "$(rprop DNSOverTLS)" = 's "yes"' ] \
 		&& ok "the chosen resolver is reached over TLS ($(sed -n 's/^DNS=\([^ ]*\).*/\1/p' /etc/systemd/resolved.conf.d/50-grt-dns.conf))" \
 		|| bad "DNS over TLS" "a resolver was chosen and resolved is not using TLS"
 fi
