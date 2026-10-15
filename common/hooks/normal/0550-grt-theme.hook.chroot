@@ -308,11 +308,27 @@ cat > "$T/gtk-3.0/gtk.css" <<'EOF'
    theme written from nothing is a theme that breaks on the next GTK. */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
 
-*:selected, selection, *:selected:focus,
-menuitem:hover, menu menuitem:hover, .menu menuitem:hover,
-row:selected, treeview.view:selected, iconview:selected {
+/* Selected text is black on yellow. A selected row, a selected file or a
+   hovered menu item is not: it carries an icon, and the icons are yellow — on
+   a yellow row the home folder in Thunar's sidebar vanished. Those are yellow
+   on a deep gold instead, which every yellow icon still stands out on. */
+selection, entry selection, textview text selection, label selection {
 	background-color: #ffcc00;
 	color: #0d0d0d;
+}
+*:selected, *:selected:focus,
+menuitem:hover, menu menuitem:hover, .menu menuitem:hover,
+row:selected, treeview.view:selected, iconview:selected, .view:selected {
+	background-color: #5c4700;
+	color: #ffcc00;
+}
+/* A window that draws its own title bar never gets xfwm4's title font: the
+   Old English goes in here too. */
+headerbar .title, .titlebar .title {
+	font-family: "UnifrakturMaguntia", "Old English Text MT", serif;
+	font-weight: normal;
+	font-size: 13pt;
+	color: #ffcc00;
 }
 button.suggested-action, button.default {
 	background-image: none;
@@ -340,6 +356,64 @@ check:checked, radio:checked {
 link, *:link, link:visited { color: #ffcc00; }
 .xfce4-panel, #XfcePanelWindow { background-color: #0d0d0d; }
 EOF
+
+# ---- GTK 4: the same, over GTK 4's own dark theme -------------------------------
+# XSettings name the theme GRT, and GTK 4 reads that name too: with no gtk-4.0
+# directory here it would fall back to its default without a word. GTK 4 ships
+# its dark theme as a resource, as GTK 3 does Adwaita's; the check below fails
+# the build if a later libgtk-4 moves it.
+mkdir -p "$T/gtk-4.0"
+cat > "$T/gtk-4.0/gtk.css" <<'EOF'
+/* SPDX-License-Identifier: MIT
+   GRT for GTK 4: GTK 4's own dark theme, with the yellow of the GTK 3 theme
+   beside it, and window titles in the Old English GRT is written in. */
+@import url("resource:///org/gtk/libgtk/theme/Default/Default-dark.css");
+
+selection, text selection, label selection {
+	background-color: #ffcc00;
+	color: #0d0d0d;
+}
+row:selected, listview > row:selected, gridview > child:selected,
+popover.menu modelbutton:hover, popover.menu modelbutton:selected,
+.view:selected {
+	background-color: #5c4700;
+	color: #ffcc00;
+}
+headerbar .title, windowtitle .title, .titlebar .title {
+	font-family: "UnifrakturMaguntia", "Old English Text MT", serif;
+	font-weight: normal;
+	font-size: 13pt;
+	color: #ffcc00;
+}
+button.suggested-action, button.default {
+	background-image: none;
+	background-color: #ffcc00;
+	color: #0d0d0d;
+}
+button.suggested-action:hover { background-color: #ffd633; }
+entry:focus-within, spinbutton:focus-within { outline-color: #ffcc00; }
+progressbar > trough > progress, scale > trough > highlight, levelbar block.filled {
+	background-image: none;
+	background-color: #ffcc00;
+}
+switch:checked { background-color: #ffcc00; }
+check:checked, radio:checked {
+	background-image: none;
+	background-color: #ffcc00;
+	color: #0d0d0d;
+}
+link, link:visited { color: #ffcc00; }
+EOF
+# GTK 4 looks for gtk-dark.css first when an application prefers dark, and
+# /etc/gtk-4.0/settings.ini asks every one to: the same file under that name.
+ln -sf gtk.css "$T/gtk-4.0/gtk-dark.css"
+# gresource, which would list it properly, is not in the image; the resource's
+# file names are stored as plain strings in the library, so grep finds them.
+GTK4=$(ls /usr/lib/*/libgtk-4.so.1 2>/dev/null | head -1)
+if [ -n "$GTK4" ]; then
+	grep -qaF Default-dark.css "$(readlink -f "$GTK4")" \
+		|| { echo "E: libgtk-4 no longer carries theme/Default/Default-dark.css, which GRT's GTK 4 theme imports" >&2; exit 1; }
+fi
 
 # ---- xfwm4: Default's frame, the title in yellow --------------------------------
 if [ -d /usr/share/themes/Default/xfwm4 ]; then

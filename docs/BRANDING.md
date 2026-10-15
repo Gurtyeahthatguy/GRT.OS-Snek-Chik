@@ -185,13 +185,20 @@ are left alone and not counted, or a highlight becomes "the lightest colour"
 of a grey disk and the disk turns black. That happened, in the first draft.
 
 **GTK 3 — `/usr/share/themes/GRT/gtk-3.0`.** Adwaita's dark variant, which ships
-inside GTK, with yellow on the selection, the default button, focus, progress
-and switches. A theme written from nothing breaks on the next GTK; this is
-twenty lines on top of the one that will not.
+inside GTK, with yellow on the default button, focus, progress and switches. A
+theme written from nothing breaks on the next GTK; this is a few dozen lines on
+top of the one that will not.
 
-**GTK 4.** The installer is GTK 4 and does not read GTK 3 themes:
-`/etc/gtk-4.0/settings.ini` puts it on the dark variant with the GRT icons, and
-its own stylesheet does the yellow.
+Selected *text* is black on yellow. A selected row, a selected file or a
+hovered menu item is yellow on deep gold (`#5c4700`) instead: those carry an
+icon, the icons are yellow, and on a yellow row Thunar's home folder simply
+vanished.
+
+**GTK 4 — `/usr/share/themes/GRT/gtk-4.0`.** The same overrides on top of GTK
+4's own dark theme, which GTK 4 also ships inside itself. XSettings name the
+theme GRT for GTK 4 as well; without this directory GTK 4 would fall back to its
+default without a word. The hook fails the build if a later libgtk-4 stops
+carrying the stylesheet this one imports.
 
 **Window frames — `/usr/share/themes/GRT/xfwm4`.** xfwm4's Default frame, which
 takes its colours from the GTK theme, with the title in yellow (`#ffcc00`
@@ -204,9 +211,10 @@ licence and where it came from. Old English Text MT — the face the logos were
 drawn with — is Monotype's and cannot be given away inside an image;
 `/etc/fonts/conf.d/60-grt-olde-english.conf` makes a request for it, or for
 "Olde English", find UnifrakturMaguntia instead. It is used for every window
-title (xfwm4, 12 pt), the system's name on the boot screen and on the
-installer's first page — and nowhere that has to be read quickly: menus, dialogs
-and documents stay on the system font.
+title — xfwm4's frames at 12 pt, and the title of every window that draws its
+own bar (GTK 3 and GTK 4 header bars, the installer's included) at 13 pt — the
+system's name on the boot screen and on the installer's first page. Nowhere that
+has to be read quickly: menus, dialogs and documents stay on the system font.
 
 The selftest checks each piece is there and is the one named, because a theme
 that is named and missing is an error nowhere: GTK and xfwm4 fall back to their

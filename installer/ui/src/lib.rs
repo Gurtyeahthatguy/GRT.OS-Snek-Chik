@@ -237,6 +237,9 @@ fn css() {
            quickly. */
         .grt-mark  { font-family: \"UnifrakturMaguntia\", \"Old English Text MT\", serif;
                      font-size: 40px; font-weight: normal; color: #ffcc00; }
+        .grt-window-title { font-family: \"UnifrakturMaguntia\", \"Old English Text MT\", serif;
+                     font-size: 17px; font-weight: normal; color: #ffcc00; }
+        .grt-subtitle { font-size: 11px; }
         button.suggested-action { background: #ffcc00; color: #0d0d0d; }
         button.suggested-action:hover { background: #ffd633; }
         button.destructive-action { background: #b3261e; color: #ffffff; }
@@ -304,10 +307,21 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         .default_height(620)
         .build();
 
+    // The window's title, in the blackletter every window title on the system
+    // is written in — this window draws its own bar, so xfwm4's title font
+    // never reaches it — and under it, in a face that can be read at a
+    // glance, the one promise the installer makes.
     let header = gtk::HeaderBar::new();
+    let titles = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    titles.set_valign(gtk::Align::Center);
+    let title = gtk::Label::new(Some(&format!("{} — install", w.branding.os_name)));
+    title.add_css_class("grt-window-title");
     let subtitle = gtk::Label::new(Some("nothing is written until the summary says so"));
     subtitle.add_css_class("grt-step");
-    header.set_title_widget(Some(&subtitle));
+    subtitle.add_css_class("grt-subtitle");
+    titles.append(&title);
+    titles.append(&subtitle);
+    header.set_title_widget(Some(&titles));
     window.set_titlebar(Some(&header));
 
     let stack = gtk::Stack::builder()

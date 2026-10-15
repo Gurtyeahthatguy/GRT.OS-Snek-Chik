@@ -551,9 +551,10 @@ if [ -r /usr/share/icons/GRT/index.theme ] && grep -q 'name="IconThemeName" type
 else
 	bad "icon theme GRT" "missing, or not the one xsettings names"
 fi
-[ -r /usr/share/themes/GRT/gtk-3.0/gtk.css ] && grep -q 'name="ThemeName" type="string" value="GRT"' "$xs" 2>/dev/null \
-	&& ok "GTK theme GRT in place and named" \
-	|| bad "GTK theme GRT" "missing, or not the one xsettings names"
+[ -r /usr/share/themes/GRT/gtk-3.0/gtk.css ] && [ -r /usr/share/themes/GRT/gtk-4.0/gtk-dark.css ] \
+		&& grep -q 'name="ThemeName" type="string" value="GRT"' "$xs" 2>/dev/null \
+	&& ok "GTK theme GRT in place for GTK 3 and GTK 4, and named" \
+	|| bad "GTK theme GRT" "missing for GTK 3 or GTK 4, or not the one xsettings names"
 grep -q '^active_text_color=#ffcc00' /usr/share/themes/GRT/xfwm4/themerc 2>/dev/null && grep -q 'value="GRT"' "$xw" 2>/dev/null \
 	&& ok "window frames: GRT, titles in yellow" \
 	|| bad "xfwm4 theme GRT" "missing, or not the one xfwm4.xml names"
