@@ -535,6 +535,13 @@ echo "the look"
 # So each piece is checked for being there, and for being the one named.
 xs=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
 xw=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+# Whether GTK can draw a vector icon at all. Every icon theme here is SVG; with
+# no SVG loader GTK falls back to scaled-up PNGs from other themes and reports
+# nothing, which is how the first build of the GRT icons showed none of them.
+lc=$(ls /usr/lib/*/gdk-pixbuf-2.0/2.10.0/loaders.cache 2>/dev/null | head -1)
+grep -q 'image/svg' "$lc" 2>/dev/null \
+	&& ok "GTK can draw SVG icons (gdk-pixbuf has an SVG loader)" \
+	|| bad "SVG icons" "no SVG loader in ${lc:-the gdk-pixbuf loader cache}: every vector icon falls back to a blurred PNG"
 if [ -r /usr/share/icons/GRT/index.theme ] && grep -q 'name="IconThemeName" type="string" value="GRT"' "$xs" 2>/dev/null; then
 	n=$(find /usr/share/icons/GRT -name '*.svg' 2>/dev/null | wc -l)
 	broken=$(find -L /usr/share/icons/GRT -type l 2>/dev/null | wc -l)

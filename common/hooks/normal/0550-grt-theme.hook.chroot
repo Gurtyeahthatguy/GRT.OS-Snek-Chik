@@ -279,9 +279,11 @@ cp "$WORK/x/usr/share/doc/papirus-icon-theme/copyright" "$WORK/GRT/COPYING"
 rm -rf "$G"
 mv "$WORK/GRT" "$G"
 chmod -R u=rwX,go=rX "$G"
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-	gtk-update-icon-cache -q -f -t "$G"
-fi
+# No icon-theme.cache, on purpose. live-build's own 9000-remove-gnome-icon-cache
+# hook deletes every one after this runs, and it is right to: the cache is
+# derived, it can be rebuilt on the machine, and gtk-update-icon-cache does not
+# write the same bytes twice, which would cost the image its reproducibility.
+# GTK reads the directories instead.
 echo "I: icon theme GRT: $(find "$G" -type f -name '*.svg' | wc -l) icons, $(du -sh "$G" | cut -f1)"
 
 # ---- GTK 3: dark, with yellow where the eye should go -------------------------

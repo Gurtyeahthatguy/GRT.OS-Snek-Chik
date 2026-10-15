@@ -78,6 +78,17 @@ pipewire
 pipewire-pulse
 wireplumber
 
+# --- drawing icons ---
+# The SVG loader for gdk-pixbuf, which is how GTK draws any icon that is a
+# vector — Papirus, which the GRT icons are made from, and most of Adwaita.
+# Without it every SVG icon fails to load and GTK quietly falls back to
+# whatever PNG it can find in an inherited theme, scaled up and blurred: the
+# first photograph of the yellow and black theme showed beige smudges where the
+# folders should have been, on a system that had installed every icon
+# correctly and could draw none of them. It had never been in the list; the
+# images before this had the same blurred fallbacks, less noticeably.
+librsvg2-common
+
 # --- locale, input, fonts ---
 locales
 console-setup
