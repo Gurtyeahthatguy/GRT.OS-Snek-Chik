@@ -116,12 +116,21 @@ echo "I: GRT pool: $pool_count packages, $(du -sh "$POOL" | cut -f1)"
 
 # A ceiling, measured rather than guessed. The suite alone needed about sixty
 # packages. With the browsers, ClamAV and its window, KeePassXC and Metadata
-# Cleaner, the build that added them counted 147 on Snek (625 MB) and 148 on
-# Chik (480 MB): fewer than the list suggests, because most of what they need
-# is already in the image. A fifth past that means the pool has picked up
-# something that is not a dependency of anything offered — which is how the
-# whole apt cache, kernel and compiler included, ended up in here once already.
-POOL_MEASURED=148
+# Cleaner it was 147 on Snek and 148 on Chik — and then 178 and 191, the day
+# the image stopped carrying ukui-polkit by accident.
+#
+# network-manager-applet depends on "a polkit authentication agent", any of
+# them, and with none named apt picked ukui-polkit: Qt5, OpenCV, GDAL, HDF5 and
+# the MariaDB client library, a hundred packages in the base image of a system
+# whose package list says every line was chosen. Naming lxpolkit, which the
+# installer needed anyway, took the hundred out of the image; what KeePassXC,
+# Metadata Cleaner and Firefox had been finding there by luck now travels in
+# the pool, where it belongs. The image is smaller and the pool is honest.
+#
+# A fifth past that means the pool has picked up something that is not a
+# dependency of anything offered — which is how the whole apt cache, kernel and
+# compiler included, ended up in here once already.
+POOL_MEASURED=191
 if [ "$pool_count" -gt $((POOL_MEASURED + POOL_MEASURED / 5)) ]; then
 	echo "E: pool has $pool_count packages; the build that set this limit counted $POOL_MEASURED." >&2
 	echo "   Something other than the dependencies of what the installer offers is being collected." >&2

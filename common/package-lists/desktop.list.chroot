@@ -55,6 +55,12 @@ sudo
 # lxsession-data) and the only one that adds no daemon; mate-polkit would have
 # brought accountsservice with it.
 #
+# Naming it also took a hundred packages out of the image. network-manager-applet
+# depends on "a polkit authentication agent", and with none named apt chose
+# ukui-polkit, which brought Qt5, OpenCV, GDAL, HDF5 and the MariaDB client
+# library with it: 685 packages installed before this line, 586 after. That
+# agent never started in XFCE either.
+#
 # Its own autostart file says NotShowIn=XFCE, so it would never start here:
 # includes.chroot/etc/xdg/autostart/grt-polkit-agent.desktop starts it, and the
 # selftest checks that an agent is both installed and startable in this session.
