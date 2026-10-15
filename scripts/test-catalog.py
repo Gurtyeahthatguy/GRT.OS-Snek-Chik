@@ -450,7 +450,12 @@ def main():
     text = re.sub(r"\x1b(\[[0-9;?]*[A-Za-z]|\][^\x07]*\x07)", "", text).replace("\r", "")
 
     def field(tag):
-        m = re.search(rf"^{re.escape(tag)}[ =](.*)$", text, re.M)
+        # Not anchored to the start of the line: the console's own output —
+        # "grt login: " — lands in front of a line the guest writes often
+        # enough, and a tag read only at the start of a line then reads as
+        # missing. That is how pkexec was reported absent from an image
+        # whose installer had just been opened through it.
+        m = re.search(rf"(?:^|\s){re.escape(tag)}[ =](.*)$", text, re.M)
         return m.group(1).strip() if m else None
 
     ok = True
