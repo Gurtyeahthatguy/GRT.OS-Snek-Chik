@@ -6,8 +6,8 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta2-amd64.iso` | `5592f3e6a5defd051fd94715ddb143f783c9c432e615389e73be0f27f4798324` |
-| `grt-chik-os-0.1.0-beta2-amd64.iso` | `876e60a2ce0cd562dc546d285cad1abcd17efa231d08c365be411a2d90d502f6` |
+| `grt-snek-os-0.1.0-beta2-amd64.iso` | `69a7d7e058d9236c9c3825ca4328c9a303e761742fc5362fd54ee3a493756a3f` |
+| `grt-chik-os-0.1.0-beta2-amd64.iso` | `dfd7308648b06a6d9c457f9937b3898c76de1fce03426933a495cfa702e1f9a9` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
@@ -48,7 +48,9 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | B-01 | Boot the stick with **UEFI and Secure Boot ON** | Boots without asking to disable Secure Boot |
 | B-02 | Boot the stick with UEFI, Secure Boot OFF | Boots |
 | B-03 | Boot in **legacy BIOS/CSM** mode, if the machine has it | Boots |
-| B-04 | Look at the boot menu | Shows the system's name, yellow on black, and an entry "Start with encrypted persistence" |
+| B-04 | Look at the boot menu | The system's logo, its name in yellow on black, and an entry "Start with encrypted persistence" |
+| B-04b | Look at the login screen of an **installed** system (section 9) | The logo on a near-black background |
+| B-04c | `cat /etc/os-release` on any system | `LOGO=grt-os`, and that icon exists at 8 sizes |
 | B-05 | Wait at the menu without touching anything | The default entry starts by itself after the timeout |
 | B-06 | Time from menu to desktop | Note it. Chik is expected to be slower (all CPU mitigations; SMT off where needed) |
 | B-07 | Desktop appears | XFCE desktop with the GRT wallpaper, logged in as `grt`, at the screen's native resolution |

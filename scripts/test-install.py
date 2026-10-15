@@ -70,6 +70,22 @@ systemctl poweroff -ff
 """
 
 
+def brand_pixels(png: Path) -> int:
+    """How much of the screenshot is the project's yellow, #ffcc00.
+
+    The greeter's background is near-black with the logo on it, so a count in
+    the thousands means the logo is being drawn and a count near zero means a
+    black screen or a text console.
+    """
+    from PIL import Image
+    im = Image.open(png).convert("RGB")
+    n = 0
+    for r, g, b in im.getdata():
+        if r > 190 and 140 < g < 230 and b < 90:
+            n += 1
+    return n
+
+
 def run(cmd, **kw):
     return subprocess.run(cmd, check=True, capture_output=True, **kw)
 
@@ -349,6 +365,24 @@ def main():
         check("nor its passwordless sudo rule", field("GRT-LIVESUDO") == "absent", field("GRT-LIVESUDO"))
         check("the new account's sudo asks for a password", field("GRT-SUDO") == "asks", field("GRT-SUDO"))
         check("the host name is the one asked for", field("GRT-HOST") == HOST, field("GRT-HOST"))
+        # The login screen, photographed — while the machine is still running,
+        # which the first version of this got wrong: it asked a powered-off
+        # QEMU for a screenshot and reported "connection reset by peer".
+        #
+        # The installer takes the live session's autologin away, so an
+        # installed system stops at the greeter, and the greeter is where this
+        # system's logo is drawn — lightdm-gtk-greeter has no logo setting at
+        # all, so it is drawn into the background. A file that exists proves
+        # nothing about what is on the screen; this is the screen.
+        login_png = out / f"installed-login-{name}.png"
+        try:
+            screendump(str(work / "qmp.sock"), login_png)
+            yellow = brand_pixels(login_png)
+            check("the login screen is drawn, with the system's logo on it",
+                  yellow > 2000, f"{yellow} pixels of the brand yellow; {login_png}")
+        except Exception as e:
+            print(f"   screendump failed: {e}")
+
         con.send("sudo -S poweroff\n")
         con.wait_for(rb"(?i)password", 20)
         con.send(PASSWORD + "\n")

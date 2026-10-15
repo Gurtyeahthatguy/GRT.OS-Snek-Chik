@@ -162,8 +162,14 @@ def greeter(profile):
     """The login screen's background: the logo on black.
 
     The greeter has no logo of its own — lightdm-gtk-greeter takes a background
-    and nothing else — so the logo is drawn into one. Above centre, because the
-    greeter puts its login box in the middle of the screen.
+    and nothing else — so the logo is drawn into one.
+
+    Near the top, not merely above centre: the greeter's login box covers the
+    middle fifth of the screen, and a photograph of the first installed system
+    showed it sitting across the bottom of the logo. At 5% down, the logo ends
+    a third of the way down the screen and the box starts below it. The greeter
+    scales the background to cover, which preserves the vertical fraction on
+    every aspect ratio, so that holds on a 4:3 screen as well as a 16:9 one.
 
     The live session logs in by itself and never shows this. An installed
     system shows it at every boot.
@@ -171,7 +177,7 @@ def greeter(profile):
     w, h = 1920, 1080
     bg = Image.new("RGBA", (w, h), (13, 13, 13, 255))
     logo = Image.open(master(profile)).convert("RGBA").resize((300, 300), Image.LANCZOS)
-    bg.alpha_composite(logo, ((w - 300) // 2, int(h * 0.17)))
+    bg.alpha_composite(logo, ((w - 300) // 2, int(h * 0.05)))
     path = os.path.join(ROOT, "profiles", profile,
                         "includes.chroot/usr/share/backgrounds/grt/login.png")
     save_png(bg, path)
