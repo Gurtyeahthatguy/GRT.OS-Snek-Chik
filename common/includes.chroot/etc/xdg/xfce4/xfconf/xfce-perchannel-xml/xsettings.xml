@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The look: GRT, a dark GTK theme with yellow where the eye should go, and
+     GRT, the icons in yellow and black. Both are built at image time by
+     hooks/normal/0550-grt-theme from Debian's own packages; see
+     docs/BRANDING.md. -->
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <property name="ThemeName" type="string" value="GRT"/>
+    <property name="IconThemeName" type="string" value="GRT"/>
+  </property>
+</channel>

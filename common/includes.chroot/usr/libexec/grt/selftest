@@ -529,6 +529,40 @@ case "$PROFILE" in
 esac
 
 echo
+echo "the look"
+# A theme that is named and missing is not an error anywhere: GTK and xfwm4 fall
+# back to their defaults and say nothing, and the system looks like any other.
+# So each piece is checked for being there, and for being the one named.
+xs=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
+xw=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+if [ -r /usr/share/icons/GRT/index.theme ] && grep -q 'name="IconThemeName" type="string" value="GRT"' "$xs" 2>/dev/null; then
+	n=$(find /usr/share/icons/GRT -name '*.svg' 2>/dev/null | wc -l)
+	broken=$(find -L /usr/share/icons/GRT -type l 2>/dev/null | wc -l)
+	[ "$broken" -eq 0 ] \
+		&& ok "icon theme GRT, yellow and black: $n icons, named in xsettings" \
+		|| bad "icon theme GRT" "$broken link(s) in it point at nothing"
+else
+	bad "icon theme GRT" "missing, or not the one xsettings names"
+fi
+[ -r /usr/share/themes/GRT/gtk-3.0/gtk.css ] && grep -q 'name="ThemeName" type="string" value="GRT"' "$xs" 2>/dev/null \
+	&& ok "GTK theme GRT in place and named" \
+	|| bad "GTK theme GRT" "missing, or not the one xsettings names"
+grep -q '^active_text_color=#ffcc00' /usr/share/themes/GRT/xfwm4/themerc 2>/dev/null && grep -q 'value="GRT"' "$xw" 2>/dev/null \
+	&& ok "window frames: GRT, titles in yellow" \
+	|| bad "xfwm4 theme GRT" "missing, or not the one xfwm4.xml names"
+if command -v fc-match >/dev/null 2>&1; then
+	f=$(fc-match -f '%{family}' 'UnifrakturMaguntia' 2>/dev/null)
+	[ "$f" = UnifrakturMaguntia ] && grep -q 'title_font" type="string" value="UnifrakturMaguntia' "$xw" 2>/dev/null \
+		&& ok "window titles in UnifrakturMaguntia, the Old English GRT is written in" \
+		|| bad "title font" "fontconfig answers '$f' for UnifrakturMaguntia, or xfwm4.xml names another"
+	# Asked for by its proprietary name, the free one must answer.
+	f=$(fc-match -f '%{family}' 'Old English Text MT' 2>/dev/null)
+	[ "$f" = UnifrakturMaguntia ] \
+		&& ok "a request for Old English Text MT gets UnifrakturMaguntia" \
+		|| bad "Old English alias" "fontconfig answers '$f'"
+fi
+
+echo
 echo "identity"
 # Both images said "Debian GNU/Linux 13 (trixie)" in os-release until the hook
 # that writes it existed, and nothing noticed, because nothing asks. This asks.

@@ -1,0 +1,362 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The look: yellow and black, after the logos, the flag and the boot screen.
+#
+# Three things, all made here from Debian's own packages and nothing from
+# anywhere else, so the image stays something that can be rebuilt from the
+# repository and Debian's archive alone:
+#
+#   /usr/share/icons/GRT          Papirus — vector icons, Debian's package —
+#                                 recoloured to yellow and black
+#   /usr/share/themes/GRT/gtk-3.0 Adwaita's dark variant with yellow where the
+#                                 eye should go
+#   /usr/share/themes/GRT/xfwm4   xfwm4's Default frame, the title in yellow
+#
+# The icon theme is not the papirus-icon-theme package installed: that package
+# is 187 MB of five variants, and every icon in it for every program that
+# exists. This keeps one variant, six sizes, and the application icons of the
+# programs this system has or offers — the image's own menu entries and every
+# package in the pool — and inherits hicolor for anything else, so a program
+# installed later from Debian shows its own icon rather than none.
+#
+# Papirus is GPL-3.0; the recoloured theme is a modified copy and carries the
+# licence with it in /usr/share/icons/GRT/COPYING.
+set -e
+
+G=/usr/share/icons/GRT
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK"
+
+apt-get download papirus-icon-theme >/dev/null
+dpkg-deb -x papirus-icon-theme_*.deb x
+I="$WORK/x/usr/share/icons"
+[ -d "$I/Papirus-Dark" ] || { echo "E: papirus-icon-theme has no Papirus-Dark" >&2; exit 1; }
+
+# ---- which application icons to keep ----------------------------------------
+# Every Icon= this system can show: its own menu and autostart entries and the
+# panel's plugins, and the menu entry of every package in the pool, read out of
+# the packages themselves. Plus the generic names XFCE draws its own menus and
+# settings with.
+{
+	grep -h '^Icon=' /usr/share/applications/*.desktop /etc/xdg/autostart/*.desktop \
+		/usr/share/xfce4/panel/plugins/*.desktop 2>/dev/null || true
+	for deb in /usr/share/grt/pool/*.deb; do
+		[ -e "$deb" ] || continue
+		dpkg-deb --fsys-tarfile "$deb" 2>/dev/null \
+			| tar -x -O --wildcards './usr/share/applications/*.desktop' 2>/dev/null \
+			| grep '^Icon=' || true
+	done
+} | sed 's/^Icon=//; s/\.\(png\|svg\|xpm\)$//' | sort -u > "$WORK/wanted"
+echo "I: $(wc -l < "$WORK/wanted") application icon name(s) wanted"
+
+cat > "$WORK/assemble.pl" <<'PERL'
+#!/usr/bin/perl
+# Builds GRT from Papirus-Dark: six sizes, links kept where they stay inside
+# the theme and replaced by what they point at where they leave it, and the
+# application icons cut down to the ones this system can show.
+use strict; use warnings;
+# perl-base only — File::Path and Cwd are in it, File::Copy is not — so this
+# runs on the base system alone and does not depend on the full perl package
+# happening to be installed.
+use File::Path qw(make_path remove_tree);
+use Cwd qw(abs_path);
+my ($icons, $out, $wantedf) = @ARGV;
+my @SIZES = qw(16x16 22x22 24x24 32x32 48x48 64x64);
+my %wanted;
+open my $w, '<', $wantedf or die; while (<$w>) { chomp; $wanted{$_} = 1 if length } close $w;
+# Names XFCE draws its own menus, settings and panel with. Prefixes only where
+# a prefix means a family of XFCE's own names; programs by their exact names,
+# because a prefix catches strangers — "steam" matched 389 icons, one for each
+# Steam game Papirus knows, and "gnome-" another 160.
+my $keep_prefix = qr/^(?:org\.xfce\.|xfce|xfwm|thunar|preferences-|system-|utilities-|accessories-|applications-|help-|internet-|multimedia-|office-|nm-|network-)/;
+my %keep_exact = map { $_ => 1 } qw(
+    web-browser terminal text-editor mousepad ristretto parole
+    firefox firefox-esr brave brave-browser torbrowser tor-browser mullvad-browser
+    keepassxc clamtk metadata-cleaner fr.romainvigier.MetadataCleaner
+    flatseal com.github.tchx84.Flatseal steam com.valvesoftware.Steam
+    nm-applet nm-connection-editor lxpolkit);
+
+sub copy {
+    my ($src, $dst) = @_;
+    open my $i, '<:raw', $src or return 0;
+    open my $o, '>:raw', $dst or return 0;
+    local $/; my $data = <$i>; print $o $data if defined $data;
+    close $i; close $o; return 1;
+}
+
+sub copy_tree {     # cp -a, by hand: real files copied, links kept as links
+    my ($src, $dst) = @_;
+    if (-l $src) { symlink(readlink($src), $dst) or die "$dst: $!"; return }
+    if (-d $src) {
+        make_path($dst);
+        opendir my $d, $src or die "$src: $!";
+        for my $e (sort grep { !/^\.\.?$/ } readdir $d) { copy_tree("$src/$e", "$dst/$e") }
+        closedir $d; return;
+    }
+    copy($src, $dst) or die "$dst: $!";
+}
+
+remove_tree($out); make_path($out);
+for my $s (@SIZES) {
+    my $base = "$icons/Papirus-Dark/$s";
+    $base = "$icons/Papirus/$s" if -l $base;
+    make_path("$out/$s");
+    opendir my $d, $base or die "$base: $!";
+    for my $ctx (sort grep { !/^\.\.?$/ } readdir $d) {
+        my $src = "$base/$ctx";
+        if (-l $src && readlink($src) =~ m{/}) {
+            copy_tree(abs_path($src), "$out/$s/$ctx");      # leaves the dir: take the real one
+        } else {
+            copy_tree($src, "$out/$s/$ctx");
+        }
+    }
+    closedir $d;
+    symlink($s, "$out/$s\@2x");
+}
+
+# Links that point outside the theme — Papirus-Dark borrows files from
+# Papirus by ../../ paths — become the files they pointed at, or they would
+# dangle the moment the theme is moved out of the unpacked package.
+my $outabs = abs_path($out);
+my @links;
+my $walk; $walk = sub {
+    my $dir = shift;
+    opendir my $d, $dir or return;
+    for my $e (grep { !/^\.\.?$/ } readdir $d) {
+        my $p = "$dir/$e";
+        if (-l $p) { push @links, $p }
+        elsif (-d $p) { $walk->($p) }
+    }
+    closedir $d;
+};
+$walk->($out);
+for my $l (@links) {
+    my $t = abs_path($l);
+    next if defined $t && index($t, "$outabs/") == 0;
+    unlink $l;
+    if (defined $t && -e $t) { copy_tree($t, $l) }
+}
+
+# The application icons: kept if something here names them, or their name
+# is one XFCE uses for itself; a kept link keeps what it points at.
+for my $s (@SIZES) {
+    my $apps = "$out/$s/apps";
+    next if -l $apps || !-d $apps;
+    opendir my $d, $apps or next;
+    my @all = grep { /\.svg$/ } readdir $d; closedir $d;
+    my %keep;
+    for my $f (@all) { (my $n = $f) =~ s/\.svg$//; $keep{$f} = 1 if $wanted{$n} || $keep_exact{$n} || $n =~ $keep_prefix }
+    # Icons in the other contexts borrow application icons — a font file is
+    # drawn with kfontview's, an ebook reader's media with myrulib's. Whatever
+    # they borrow stays.
+    opendir my $sd, "$out/$s" or next;
+    for my $ctx (grep { !/^\.\.?$/ && $_ ne 'apps' } readdir $sd) {
+        my $cd = "$out/$s/$ctx";
+        next if -l $cd || !-d $cd;
+        opendir my $c, $cd or next;
+        for my $e (readdir $c) {
+            my $p = "$cd/$e";
+            next unless -l $p;
+            my $t = readlink $p;
+            $keep{$1} = 1 if $t =~ m{^\.\./apps/([^/]+)$};
+        }
+        closedir $c;
+    }
+    closedir $sd;
+    my $changed = 1;
+    while ($changed) {
+        $changed = 0;
+        for my $f (keys %keep) {
+            my $p = "$apps/$f";
+            next unless -l $p;
+            my $t = readlink $p; next if $t =~ m{/};
+            if (!$keep{$t}) { $keep{$t} = 1; $changed = 1 }
+        }
+    }
+    for my $f (@all) { unlink "$apps/$f" unless $keep{$f} }
+}
+
+# Anything still pointing at nothing goes: an icon that resolves to nothing is
+# worse than an absent one, which GTK at least looks up in hicolor instead.
+@links = ();
+$walk->($out);
+for my $l (@links) { unlink $l unless -e $l }
+PERL
+
+cat > "$WORK/recolour.pl" <<'PERL'
+#!/usr/bin/perl
+# Recolours SVG icons, in place, to yellow and black, for a black desktop.
+#
+#   symbolic   one colour, or the colour-scheme classes panels and toolbars
+#              use: yellow. Red stays red where it means something is wrong —
+#              an error that looks like everything else is an error nobody
+#              notices.
+#   coloured   app tiles, folders, file types: saturated colours become
+#              yellow, the lightest full yellow and the darker ones gold, so a
+#              shaded side keeps its depth. Pure white on them is a glyph and
+#              becomes black; light grey is a body and becomes yellow.
+#   neutral    greys only — paper, disks, a terminal: the lightest grey is the
+#              body and becomes yellow, darker greys gold, the darkest umber.
+#              Never black: on a black panel a black shape is no shape.
+#
+# Papirus draws highlights and shadows as white and black at low opacity; those
+# are overlays and are left as they are, and not counted when deciding what an
+# icon's body is — counting them once made a white highlight the lightest
+# colour of a grey disk, and the disk black.
+use strict; use warnings;
+my @BLACK = (0x0d,0x0d,0x0d); my @YELLOW = (0xff,0xcc,0x00);
+my @GOLD = (0x9a,0x76,0x00);  my @UMBER = (0x40,0x31,0x00);
+sub rgb { my $h = lc shift; $h =~ s/^#//; $h = join '', map { "$_$_" } split //, $h if length $h == 3; map { hex } ($h =~ /(..)(..)(..)/) }
+sub hexof { sprintf '#%02x%02x%02x', map { $_ < 0 ? 0 : $_ > 255 ? 255 : int($_ + 0.5) } @_ }
+sub lum { my @c = map { my $v = $_ / 255; $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4 } @_; 0.2126*$c[0] + 0.7152*$c[1] + 0.0722*$c[2] }
+sub sat { my ($mx, $mn) = (0, 255); for (@_) { $mx = $_ if $_ > $mx; $mn = $_ if $_ < $mn } $mx ? ($mx - $mn) / $mx : 0 }
+sub hue { my ($r,$g,$bl) = map { $_ / 255 } @_; my $mx = $r; $mx = $g if $g > $mx; $mx = $bl if $bl > $mx;
+          my $mn = $r; $mn = $g if $g < $mn; $mn = $bl if $bl < $mn; return 0 if $mx == $mn;
+          my $d = $mx - $mn; my $h = $mx == $r ? ($g - $bl) / $d : $mx == $g ? 2 + ($bl - $r) / $d : 4 + ($r - $g) / $d;
+          $h *= 60; $h += 360 if $h < 0; $h }
+sub mix { my ($t, $a, $b) = @_; map { $a->[$_] + ($b->[$_] - $a->[$_]) * $t } 0 .. 2 }
+sub is_red { my @c = @_; my $h = hue(@c); sat(@c) > 0.45 && ($h < 18 || $h > 340) && lum(@c) > 0.06 }
+my $COLOUR = qr/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/;
+sub recolour {
+    my ($svg, $path) = @_;
+    my (%seen, %solid);
+    while ($svg =~ /<[^>]*?>/g) {
+        my $tag = $&;
+        my $translucent = $tag =~ /(?:^|[\s;"'])(?:fill-)?opacity\s*[:=]\s*["']?\s*(0?\.\d+|0)\b/ && $1 < 0.5;
+        while ($tag =~ /($COLOUR)/g) { $seen{lc $1}++; $solid{lc $1}++ unless $translucent }
+    }
+    if ($svg =~ /<style[^>]*>(.*?)<\/style>/s) { my $css = $1; while ($css =~ /($COLOUR)/g) { $seen{lc $1}++; $solid{lc $1}++ } }
+    my @colours = grep { $solid{$_} } keys %seen;
+    return $svg unless @colours;
+    my %map; my $status = $path =~ m{/(status|panel|emblems)/};
+    if (@colours == 1 || $svg =~ /ColorScheme-|currentColor/) {
+        for (@colours) { my @c = rgb($_); $map{$_} = is_red(@c) ? $_ : hexof(@YELLOW) }
+    } else {
+        my (%L, %S); for (@colours) { my @c = rgb($_); $L{$_} = lum(@c); $S{$_} = sat(@c) }
+        my @sat = grep { $S{$_} > 0.30 && $L{$_} > 0.02 } @colours;
+        my @neu = grep { !($S{$_} > 0.30 && $L{$_} > 0.02) } @colours;
+        if (@sat) {
+            my @by = sort { $L{$a} <=> $L{$b} } @sat; my ($lo, $hi) = ($L{$by[0]}, $L{$by[-1]});
+            for (@sat) { my @c = rgb($_); if ($status && is_red(@c)) { $map{$_} = $_; next }
+                         my $t = $hi > $lo ? ($L{$_} - $lo) / ($hi - $lo) : 1; $map{$_} = hexof(mix(0.35 + 0.65 * $t, \@GOLD, \@YELLOW)) }
+            for (@neu) { $map{$_} = $L{$_} >= 0.98 ? hexof(@BLACK) : $L{$_} > 0.55 ? hexof(@YELLOW) : $L{$_} > 0.08 ? hexof(@GOLD) : hexof(@BLACK) }
+        } else {
+            my @by = sort { $L{$a} <=> $L{$b} } @neu; my $body = $by[-1];
+            for (@neu) { my $r = $L{$_} / ($L{$body} || 1); $map{$_} = $r >= 0.8 ? hexof(@YELLOW) : $r >= 0.35 ? hexof(@GOLD) : hexof(@UMBER) }
+        }
+    }
+    $svg =~ s/($COLOUR)/$map{lc $1} \/\/ $1/ge;
+    $svg;
+}
+for my $f (@ARGV) {
+    open my $fh, '<', $f or die "$f: $!"; local $/; my $svg = <$fh>; close $fh;
+    my $new = recolour($svg, $f);
+    next if $new eq $svg;
+    open my $oh, '>', $f or die "$f: $!"; print $oh $new; close $oh;
+}
+PERL
+
+perl "$WORK/assemble.pl" "$I" "$WORK/GRT" "$WORK/wanted"
+find "$WORK/GRT" -type f -name '*.svg' -print0 | xargs -0 -n 400 perl "$WORK/recolour.pl"
+
+# index.theme: Papirus-Dark's, renamed, inheriting hicolor — the theme every
+# program's own icon lands in — and listing only the directories that exist.
+awk -v sizes="16x16 22x22 24x24 32x32 48x48 64x64" '
+	BEGIN { n = split(sizes, s, " "); for (i = 1; i <= n; i++) { keep[s[i]] = 1; keep[s[i] "@2x"] = 1 } }
+	/^Name=/      { print "Name=GRT"; next }
+	/^Comment=/   { print "Comment=Papirus, in yellow and black, for GRT OS"; next }
+	/^Inherits=/  { print "Inherits=hicolor"; next }
+	/^(Directories|ScaledDirectories)=/ {
+		split($0, kv, "="); m = split(kv[2], d, ","); out = ""
+		for (i = 1; i <= m; i++) { split(d[i], p, "/"); if (keep[p[1]]) out = out (out ? "," : "") d[i] }
+		print kv[1] "=" out; next
+	}
+	{ print }
+' "$I/Papirus-Dark/index.theme" > "$WORK/GRT/index.theme"
+cp "$WORK/x/usr/share/doc/papirus-icon-theme/copyright" "$WORK/GRT/COPYING"
+
+rm -rf "$G"
+mv "$WORK/GRT" "$G"
+chmod -R u=rwX,go=rX "$G"
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+	gtk-update-icon-cache -q -f -t "$G"
+fi
+echo "I: icon theme GRT: $(find "$G" -type f -name '*.svg' | wc -l) icons, $(du -sh "$G" | cut -f1)"
+
+# ---- GTK 3: dark, with yellow where the eye should go -------------------------
+T=/usr/share/themes/GRT
+mkdir -p "$T/gtk-3.0" "$T/xfwm4"
+cat > "$T/index.theme" <<'EOF'
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=GRT
+Comment=Dark, yellow where the eye should go
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=GRT
+IconTheme=GRT
+EOF
+cat > "$T/gtk-3.0/gtk.css" <<'EOF'
+/* SPDX-License-Identifier: MIT
+   GRT: Adwaita's dark variant, shipped inside GTK itself, with the project's
+   yellow where the eye should go — the selection, the default button, the
+   focus ring, the progress of things. The rest is Adwaita's, on purpose: a
+   theme written from nothing is a theme that breaks on the next GTK. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+
+*:selected, selection, *:selected:focus,
+menuitem:hover, menu menuitem:hover, .menu menuitem:hover,
+row:selected, treeview.view:selected, iconview:selected {
+	background-color: #ffcc00;
+	color: #0d0d0d;
+}
+button.suggested-action, button.default {
+	background-image: none;
+	background-color: #ffcc00;
+	color: #0d0d0d;
+	border-color: #c8a200;
+}
+button.suggested-action:hover { background-color: #ffd633; }
+entry:focus, spinbutton:focus {
+	border-color: #ffcc00;
+	box-shadow: inset 0 0 0 1px #ffcc00;
+}
+progressbar progress, scale highlight, levelbar block.filled {
+	background-image: none;
+	background-color: #ffcc00;
+	border-color: #ffcc00;
+}
+switch:checked { background-color: #ffcc00; border-color: #c8a200; }
+check:checked, radio:checked {
+	background-image: none;
+	background-color: #ffcc00;
+	color: #0d0d0d;
+	border-color: #c8a200;
+}
+link, *:link, link:visited { color: #ffcc00; }
+.xfce4-panel, #XfcePanelWindow { background-color: #0d0d0d; }
+EOF
+
+# ---- xfwm4: Default's frame, the title in yellow --------------------------------
+if [ -d /usr/share/themes/Default/xfwm4 ]; then
+	cp /usr/share/themes/Default/xfwm4/* "$T/xfwm4/"
+	sed -i \
+		-e 's/^active_text_color=.*/active_text_color=#ffcc00/' \
+		-e 's/^inactive_text_color=.*/inactive_text_color=#8a6d00/' \
+		"$T/xfwm4/themerc"
+	grep -q '^active_text_color=#ffcc00' "$T/xfwm4/themerc" \
+		|| { echo "E: could not set the window title colour in $T/xfwm4/themerc" >&2; exit 1; }
+else
+	echo "E: xfwm4's Default theme is missing; the GRT window theme starts from it" >&2
+	exit 1
+fi
+
+# The blackletter must be found by name, or every window title falls back to
+# the default face and nothing says so.
+if command -v fc-list >/dev/null 2>&1; then
+	fc-list : family | grep -qx 'UnifrakturMaguntia' \
+		|| { echo "E: UnifrakturMaguntia is not visible to fontconfig" >&2; exit 1; }
+fi
+echo "I: GRT theme: GTK, xfwm4 and icons in place"

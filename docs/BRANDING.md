@@ -154,10 +154,73 @@ through `mipmap-xxxhdpi`), three files each — `ic_launcher.png`,
 `ic_launcher_round.png`, `ic_launcher_foreground.png` — plus
 `mipmap-anydpi-v26/` for the adaptive icon. Regenerated from the same master.
 
-## 8. Everything else
+## 8. The look: icons, theme, window titles
 
-`adwaita-icon-theme` and `hicolor-icon-theme`: the thousands of folder, device
-and button icons. They are Debian's and repainting them one by one is not work
-worth doing. If the look has to change, ship a theme under
-`usr/share/icons/GRT/` and point the XFCE settings at it, or install a theme
-package and name it — either way it is one decision, not a thousand files.
+Yellow and black everywhere, after the logos, the flag and the boot screen.
+All of it is built by `common/hooks/normal/0550-grt-theme.hook.chroot` from
+Debian's own packages; nothing comes from anywhere else, so the image can still
+be rebuilt from the repository and the archive alone.
+
+**Icons — `/usr/share/icons/GRT`.** Papirus, Debian's `papirus-icon-theme`,
+vector throughout, recoloured. Not the package installed: that is 187 MB of five
+variants and an icon for every program that exists. GRT keeps Papirus-Dark at
+six sizes (16, 22, 24, 32, 48, 64, with their @2x aliases), and of the
+application icons only those this system can show — the image's own menu,
+autostart and panel entries, and the menu entry of every package in the pool,
+read out of the packages at build time — plus the names XFCE draws its own
+menus and settings with. Everything else inherits hicolor, so a program
+installed later from Debian shows its own icon rather than nothing. About 22,000
+icons; 3 MB compressed.
+
+The recolouring is three rules, in the hook where it can be read:
+
+| Kind | What it is | Becomes |
+|---|---|---|
+| symbolic | one colour, or the colour-scheme classes panels and toolbars use | yellow; red stays red where it means something is wrong |
+| coloured | app tiles, folders, file types | saturated colours to yellow (the lightest) through gold (the darker), pure white glyphs to black, light grey bodies to yellow |
+| neutral | greys only: paper, disks, a terminal | the lightest grey is the body and turns yellow; darker greys gold; the darkest umber — never black, or the shape vanishes on a black panel |
+
+Papirus draws highlights and shadows as white and black at low opacity; those
+are left alone and not counted, or a highlight becomes "the lightest colour"
+of a grey disk and the disk turns black. That happened, in the first draft.
+
+**GTK 3 — `/usr/share/themes/GRT/gtk-3.0`.** Adwaita's dark variant, which ships
+inside GTK, with yellow on the selection, the default button, focus, progress
+and switches. A theme written from nothing breaks on the next GTK; this is
+twenty lines on top of the one that will not.
+
+**GTK 4.** The installer is GTK 4 and does not read GTK 3 themes:
+`/etc/gtk-4.0/settings.ini` puts it on the dark variant with the GRT icons, and
+its own stylesheet does the yellow.
+
+**Window frames — `/usr/share/themes/GRT/xfwm4`.** xfwm4's Default frame, which
+takes its colours from the GTK theme, with the title in yellow (`#ffcc00`
+active, `#8a6d00` inactive).
+
+**GRT is written in Old English.** UnifrakturMaguntia, a textura blackletter
+under the SIL Open Font License, in
+`common/includes.chroot/usr/share/fonts/truetype/grt-blackletter/` with its
+licence and where it came from. Old English Text MT — the face the logos were
+drawn with — is Monotype's and cannot be given away inside an image;
+`/etc/fonts/conf.d/60-grt-olde-english.conf` makes a request for it, or for
+"Olde English", find UnifrakturMaguntia instead. It is used for every window
+title (xfwm4, 12 pt), the system's name on the boot screen and on the
+installer's first page — and nowhere that has to be read quickly: menus, dialogs
+and documents stay on the system font.
+
+The selftest checks each piece is there and is the one named, because a theme
+that is named and missing is an error nowhere: GTK and xfwm4 fall back to their
+defaults and the system simply looks like any other.
+
+## 9. Everything else
+
+`adwaita-icon-theme` and `hicolor-icon-theme` are still installed, as the
+fallbacks GRT inherits: a program whose icon GRT does not carry shows its own,
+in its own colours. Repainting those is not worth doing — the decision this
+section used to describe, "ship a theme under `usr/share/icons/GRT/` and point
+the XFCE settings at it", is section 8, and it was one decision, not a thousand
+files.
+
+To change the palette, change the four colours at the top of the recolouring
+script in the hook (`@BLACK`, `@YELLOW`, `@GOLD`, `@UMBER`) and the handful in
+the GTK stylesheet beside it, and rebuild.

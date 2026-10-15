@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: MIT -->
-<!-- Titles only. The rest of the interface stays on the system font: a gothic
-     face is a mark, not a UI typeface, and setting it everywhere would make the
-     system harder to read for no gain. -->
+<!-- Window titles in UnifrakturMaguntia, the Old English blackletter GRT is
+     written in, in yellow on black: the GRT window theme is Default's frame
+     with the title colours changed, built by hooks/normal/0550-grt-theme.
+
+     Titles only. The rest of the interface stays on the system font: a
+     blackletter is a mark, not a typeface to read menus in, and setting it
+     everywhere would make the system harder to use for no gain. -->
 <channel name="xfwm4" version="1.0">
   <property name="general" type="empty">
-    <property name="title_font" type="string" value="Zainer 11"/>
+    <property name="title_font" type="string" value="UnifrakturMaguntia 12"/>
+    <property name="theme" type="string" value="GRT"/>
   </property>
 </channel>

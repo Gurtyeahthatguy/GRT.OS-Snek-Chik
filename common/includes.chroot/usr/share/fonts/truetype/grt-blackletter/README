@@ -1,0 +1,14 @@
+UnifrakturMaguntia, the typeface GRT is written in.
+
+    UnifrakturMaguntia-Book.ttf   sha256 d64afc0547059dd2e4a78da48bda0aba0a9901be58c7f8c201a8b2b6b4492cc8
+    OFL.txt                       the licence: SIL Open Font License 1.1
+
+From https://github.com/google/fonts/tree/90abd17b4f97671435798b6147b698aa9087612f/ofl/unifrakturmaguntia,
+the last commit to touch the file. Copyright (c) 2010 j. 'mach' wust, (c) 2009 Peter Wiegel,
+with Reserved Font Name UnifrakturMaguntia.
+
+Why this one. The logos write GRT in Old English Text, and the face called that — Old English
+Text MT — belongs to Monotype and may not be redistributed, so it cannot be in an image that is
+given away. UnifrakturMaguntia is the same family of letter, a textura blackletter, under a
+licence that allows exactly this. /etc/fonts/conf.d/60-grt-olde-english.conf makes a request for
+"Old English Text MT" or "Olde English" find it.

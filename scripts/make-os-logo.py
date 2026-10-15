@@ -131,8 +131,11 @@ SPLASH = '''<?xml version="1.0" encoding="UTF-8"?>
          xlink:href="data:image/png;base64,{logo}"
          xmlns:xlink="http://www.w3.org/1999/xlink"/>
 
-  <text x="400" y="240" text-anchor="middle" fill="#ffcc00"
-        font-family="DejaVu Sans" font-weight="bold" font-size="50">@LB_ISO_APPLICATION@</text>
+  <!-- UnifrakturMaguntia: the Old English blackletter GRT is written in,
+       installed in the image at /usr/share/fonts/truetype/grt-blackletter,
+       which is where rsvg-convert finds it when live-build renders this. -->
+  <text x="400" y="244" text-anchor="middle" fill="#ffcc00"
+        font-family="UnifrakturMaguntia" font-size="62">@LB_ISO_APPLICATION@</text>
 
   <line x1="260" y1="266" x2="540" y2="266" stroke="#ffcc00" stroke-width="2"/>
 

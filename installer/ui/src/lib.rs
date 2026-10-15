@@ -228,10 +228,19 @@ fn css() {
     provider.load_from_data(
         "
         .grt-title { font-size: 20px; font-weight: bold; }
-        .grt-step  { color: #b58900; font-weight: bold; }
-        .grt-warn  { color: #cb4b16; }
+        .grt-step  { color: #e6b800; font-weight: bold; }
+        .grt-warn  { color: #ff7a45; }
         .grt-mono  { font-family: monospace; }
-        .grt-card  { background: alpha(currentColor, 0.04); border-radius: 8px; padding: 10px; }
+        .grt-card  { background: alpha(currentColor, 0.06); border-radius: 8px; padding: 10px; }
+        /* GRT is written in Old English: UnifrakturMaguntia, the blackletter
+           the image ships. The system's name, and nothing that has to be read
+           quickly. */
+        .grt-mark  { font-family: \"UnifrakturMaguntia\", \"Old English Text MT\", serif;
+                     font-size: 40px; font-weight: normal; color: #ffcc00; }
+        button.suggested-action { background: #ffcc00; color: #0d0d0d; }
+        button.suggested-action:hover { background: #ffd633; }
+        button.destructive-action { background: #b3261e; color: #ffffff; }
+        checkbutton check:checked, checkbutton radio:checked { background: #ffcc00; color: #0d0d0d; }
         ",
     );
     if let Some(display) = gtk::gdk::Display::default() {
@@ -428,7 +437,10 @@ fn save_png(window: &gtk::ApplicationWindow, path: &str) {
 
 fn welcome_page(w: &Wizard) -> gtk::Box {
     let p = page();
-    p.append(&heading(w.branding.os_name));
+    let name = heading(w.branding.os_name);
+    name.remove_css_class("grt-title");
+    name.add_css_class("grt-mark");
+    p.append(&name);
     p.append(&body(
         "This installs programs onto the system you are running, and can install \
          the system itself onto a disk.\n\n\
