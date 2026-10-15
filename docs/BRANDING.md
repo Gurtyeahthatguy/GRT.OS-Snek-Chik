@@ -177,7 +177,7 @@ The recolouring is three rules, in the hook where it can be read:
 | Kind | What it is | Becomes |
 |---|---|---|
 | symbolic | one colour, or the colour-scheme classes panels and toolbars use | yellow; red stays red where it means something is wrong |
-| coloured | app tiles, folders, file types | saturated colours to yellow (the lightest) through gold (the darker), pure white glyphs to black, light grey bodies to yellow |
+| coloured | app tiles, folders, file types | saturated colours to yellow (the lightest) through gold (the darker), pure white glyphs to black, light grey bodies to yellow, dark grey tiles to gold — only near-black stays black, or a terminal's tile vanishes on a dark window |
 | neutral | greys only: paper, disks, a terminal | the lightest grey is the body and turns yellow; darker greys gold; the darkest umber — never black, or the shape vanishes on a black panel |
 
 Papirus draws highlights and shadows as white and black at low opacity; those
