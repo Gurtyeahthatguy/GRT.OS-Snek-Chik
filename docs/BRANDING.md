@@ -7,7 +7,8 @@ to produce it — twice now that difference has been the whole story.
 
 ## 1. The boot screen
 
-One file: `common/bootloaders/splash.svg`.
+One file per system, written by a script: `profiles/snek/bootloaders/splash.svg`
+and `profiles/chik/bootloaders/splash.svg`.
 
 live-build rasterises it into both screens it needs, with `rsvg-convert` inside
 the chroot:
@@ -17,19 +18,22 @@ the chroot:
 | `/isolinux/splash.png` | 640×480 | syslinux, BIOS boot |
 | `/boot/grub/splash.png` | 800×600 | grub, UEFI boot |
 
-It is one file for both systems because live-build substitutes tokens before
-rendering, and `@LB_ISO_APPLICATION@` is what `auto/config` passes as the ISO
-application name: "GRT Snek OS" in one image, "GRT Chik OS" in the other. The
-date tokens come from `SOURCE_DATE_EPOCH`, so the screen is the same bytes on
-every rebuild of a commit.
+Each carries that system's logo, embedded as a data URI rather than referenced:
+live-build renders the file on its own, with no directory of assets beside it.
+**Do not edit either by hand** — `scripts/make-os-logo.py` writes both from one
+template, which is what keeps them from drifting now that there are two.
+Rendering was checked with `rsvg-convert` at both sizes before either reached a
+build.
+
+The tokens are still substituted before rendering: `@LB_ISO_APPLICATION@` is the
+ISO application name `auto/config` passes, and the date tokens come from
+`SOURCE_DATE_EPOCH`, so the screen is the same bytes on every rebuild of a
+commit.
 
 **Keep the artwork in the upper half.** grub draws its menu from 52% down and
 syslinux starts its own at about the same line. Anything below that is artwork
-with a boot menu written across it.
-
-`build.sh` stages `common/bootloaders/` and then `profiles/<name>/bootloaders/`
-over it, so a profile can replace the file outright if the two systems ever
-need different boot screens.
+with a boot menu written across it: the logo ends at y=186 of 600 and the last
+line of text at 296.
 
 ## 2. The boot menu's colours
 
@@ -50,7 +54,44 @@ fallback for an image with no splash.
 The palette, such as it is: `#ffcc00` bright, `#c8a200` dim, `#8a6d00` for
 rules and borders, `#0d0d0d` for black.
 
-## 3. The desktop
+## 3. The system's own logo
+
+`assets/logo-snek.png` and `assets/logo-chik.png`, 540×540 with transparency,
+are the masters. They arrived as artwork on a white background, in WebP named
+`.png`; `scripts/make-os-logo.py --clean RAW.png snek|chik` cut the white away
+and stripped every chunk but the image — a PNG here carries `IHDR`, `IDAT` and
+`IEND` and nothing else, so nothing about the machine that drew it travels into
+an image that has to build to the same bytes twice.
+
+The cut is an anti-aliased circle, not a rule about white: both logos are a
+circle filling the square, and the snake and the word "Snek" are white too.
+Where the circle's rim had been blended against the white behind it, the blend
+is undone from the mask's coverage, or the logo would keep a white fringe on
+every dark background it is put on.
+
+Running the script with no arguments writes, for each system:
+
+| Path in the image | What reads it |
+|---|---|
+| `usr/share/icons/hicolor/<size>/apps/grt-os.png`, 16–256 | every icon theme lookup |
+| `usr/share/pixmaps/grt-os.png` | programs that do not read a theme |
+| `usr/share/backgrounds/grt/login.png`, 1920×1080 | the login screen |
+| `bootloaders/splash.svg` | the boot screen |
+
+Both systems use the name **`grt-os`**, so a desktop file, a greeter or a line
+of code names one icon without knowing which system it is on, and each image
+answers with its own artwork. `/etc/os-release` says `LOGO=grt-os`, which is
+what that field is for; the hook that writes it fails the build if no such icon
+is installed, and the selftest checks it again on the running system.
+
+The login screen is the one place the logo is drawn into a background rather
+than named: `lightdm-gtk-greeter` takes a background and has no logo setting at
+all. `common/includes.chroot/etc/lightdm/lightdm-gtk-greeter.conf.d/10-grt.conf`
+points at `/usr/share/backgrounds/grt/login.png`, the same path on both systems.
+The live session logs in by itself and never shows it; an installed system shows
+it at every boot.
+
+## 4. The desktop
 
 `common/includes.chroot/usr/share/backgrounds/grt/gadsden.png`, 1920×1280.
 
@@ -58,7 +99,12 @@ Named three times in
 `common/includes.chroot/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml`.
 Rename the file and change all three, or the desktop comes up grey.
 
-## 4. The installer's icon
+It is the same on both systems, and it is a snake — Snek's emblem, on Chik's
+desktop as well. Nobody has decided whether that is deliberate; it predates the
+two logos. Making it per-profile is one file and three lines, whenever someone
+decides.
+
+## 5. The installer's icon
 
 Drawn by `scripts/make-installer-icon.py` and written to
 `common/includes.chroot/usr/share/icons/hicolor/<size>/apps/grt-software.png`
@@ -77,7 +123,7 @@ the test; Debian's own entries are reported and not failed, since they are not
 this project's to fix. One of them, `nm-connection-editor`, is in that state
 today.
 
-## 5. The ten programs
+## 6. The ten programs
 
 Each program carries its own set, in its own repository:
 
@@ -101,14 +147,14 @@ The `.deb` installs three of them, into
 `usr/share/icons/hicolor/{32x32,128x128,256x256@2}/apps/<name>.png`, and the
 desktop entry refers to them by name.
 
-## 6. GRT Bible on Android
+## 7. GRT Bible on Android
 
 `src-tauri/gen/android/app/src/main/res/`, five densities (`mipmap-mdpi`
 through `mipmap-xxxhdpi`), three files each — `ic_launcher.png`,
 `ic_launcher_round.png`, `ic_launcher_foreground.png` — plus
 `mipmap-anydpi-v26/` for the adaptive icon. Regenerated from the same master.
 
-## 7. Everything else
+## 8. Everything else
 
 `adwaita-icon-theme` and `hicolor-icon-theme`: the thousands of folder, device
 and button icons. They are Debian's and repainting them one by one is not work

@@ -245,6 +245,28 @@ for entry in /usr/share/applications/*.desktop; do
 	esac
 done
 [ "$icons_ours" -gt 0 ] && ok "$icons_ours GRT menu icon(s) resolve"
+
+# The system's own logo. os-release names it by icon name, which is the field's
+# purpose and also the way to get it wrong quietly: a LOGO= that resolves to
+# nothing draws a blank square in the greeter and the About dialog, and nothing
+# reports it.
+logo=$(. /etc/os-release 2>/dev/null; echo "${LOGO:-}")
+if [ -z "$logo" ]; then
+	bad "os-release" "no LOGO=, so nothing knows what this system looks like"
+elif icon_resolves "$logo"; then
+	n=$(find /usr/share/icons/hicolor -name "$logo.png" 2>/dev/null | wc -l)
+	ok "os-release LOGO=$logo resolves ($n size(s) in the icon theme)"
+else
+	bad "os-release LOGO=$logo" "names an icon no file in any theme provides"
+fi
+greeter_bg=$(sed -n 's/^background *= *//p' /etc/lightdm/lightdm-gtk-greeter.conf.d/*.conf 2>/dev/null | tail -1)
+case "$greeter_bg" in
+	/*) [ -f "$greeter_bg" ] \
+		&& ok "the login screen's background is on this system" \
+		|| bad "login screen" "the greeter is told to draw $greeter_bg and there is no such file" ;;
+	"") none "no greeter background configured" ;;
+	*)  ok "the login screen's background is the colour $greeter_bg" ;;
+esac
 [ -n "$icons_other_missing" ] && none "menu icons missing from Debian's own entries:$icons_other_missing"
 
 missing=$(ldd /usr/bin/grt-software 2>/dev/null | grep "not found" | awk '{print $1}' | tr '\n' ' ')

@@ -1,4 +1,4 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 1: the complete test list
+# GRT Snek OS / GRT Chik OS — 0.1.0 beta 2: the complete test list
 
 Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
 automated tests in virtual machines, but it has **never run on real hardware** — that is what we
@@ -6,8 +6,8 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta1-amd64.iso` | `19665b2644653eb2823201b47af5315686898519d845bb1f76118e1d57e81cf8` |
-| `grt-chik-os-0.1.0-beta1-amd64.iso` | `67d404ad8b00564640ed32b2fcf07f79938e67dd3164187dda763e129bd91b79` |
+| `grt-snek-os-0.1.0-beta2-amd64.iso` | `5592f3e6a5defd051fd94715ddb143f783c9c432e615389e73be0f27f4798324` |
+| `grt-chik-os-0.1.0-beta2-amd64.iso` | `876e60a2ce0cd562dc546d285cad1abcd17efa231d08c365be411a2d90d502f6` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
@@ -27,7 +27,7 @@ else applies to both, and **should be done on both** if you can.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-beta1-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-beta2-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
@@ -140,7 +140,7 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-25 | **ClamTk**: scan a folder, update signatures from the window | Works |
 | P-26 | **KeePassXC**: new database, add an entry, save, reopen | Works; there is no browser-integration option (by design) |
 | P-27 | **Metadata Cleaner**: clean a phone photo with GPS | The cleaned copy has no location (check with any EXIF viewer) |
-| P-28 | (Snek) **Flatseal** from the installer (needs network) | Installs and opens. **Beta 1 has no Flathub configured, so this fails** (fixed in beta 2): report it only on beta 2 |
+| P-28 | (Snek) **Flatseal** from the installer (needs network) | Installs and opens (Flathub is preconfigured) |
 | P-29 | Uncheck nothing / install a second batch later | Earlier programs stay installed |
 
 ## D. DNS — who answers your lookups
@@ -216,7 +216,9 @@ Persistence.
 
 | ID | Test | Expected |
 |---|---|---|
-| 10-01 | Install Steam from Flathub (`flatpak install flathub com.valvesoftware.Steam`) | Installs; `flatpak override --system --show com.valvesoftware.Steam` shows `!home`, `devices=dri`; Steam cannot see your Documents. **Beta 1 lacks these** (fixed in beta 2) — on beta 1 tell us only whether Flathub works at all |
+| 10-01 | Install Steam from Flathub (`flatpak install flathub com.valvesoftware.Steam`) | Installs; `flatpak override --system --show com.valvesoftware.Steam` shows `!home`, `!host`, `devices=dri` |
+| 10-04 | In Steam, try to open a file from your Documents folder | Steam cannot see it (that is the sandbox working) |
+| 10-05 | Open Flatseal and look at Steam's permissions | Shows the same restrictions, and you can change them |
 | 10-02 | Start a game | Runs. Tell us the game, the GPU and the frame rate |
 | 10-03 | Proprietary NVIDIA driver (optional, advanced): `sudo apt install nvidia-driver` with non-free enabled | Note what happens with Secure Boot on |
 
@@ -240,19 +242,33 @@ Persistence.
 - The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.
 - Encrypted DNS and hotel/train sign-in pages do not mix.
+- Bluetooth is in neither image yet (on Chik it never will be).
 - Proprietary GPU drivers are never installed by the installer.
 
 ## What was already tested, in virtual machines
 
-So you know where to look hardest:
+So you know where to look hardest. All of this was measured on these two images, in a booted
+virtual machine, not read off a configuration file:
 
-- All programs install offline from the stick; Firefox, Tor Browser, Mullvad Browser and Brave
-  start; Tor reaches 100% through the firewall; ClamAV downloads its signatures and detects
-  EICAR; KeePassXC, ClamTk and Metadata Cleaner start.
-- Encrypted DNS to Quad9: names resolve, ordinary programs cannot send DNS themselves, a
-  resolver with the wrong certificate name resolves nothing.
-- VPN with a WireGuard server of our own (Chik): the tunnel works, and with it down the kill
-  switch stops everything.
-- Disk installation (encrypted and plain) boots under Secure Boot — tested on the previous
-  build.
-- **Never tested:** any real hardware, any real VPN provider, Wi-Fi, suspend, sound, cameras.
+- Every program the installer offers installs from the stick with no network: 18 on Snek, 17 on
+  Chik. Firefox, Tor Browser, Mullvad Browser and Brave each render a page; KeePassXC, ClamTk and
+  Metadata Cleaner each open and stay up; the ten GRT programs run under their AppArmor profiles
+  in enforce mode with no denial at all.
+- Tor Browser unpacks into the user's home and its tor reaches "Bootstrapped 100%" through the
+  firewall's HTTPS exception, with nothing refused.
+- With Brave installed beside Firefox, links still open in Firefox.
+- (Snek) Flathub is configured, Flatseal is reachable on it through the firewall, and Steam's
+  restrictions (`!home`, `!host`, `devices=dri`) are in force.
+- ClamAV's signatures download through the firewall; clamscan finds EICAR and passes a clean file.
+- DNS: after choosing Quad9, a packet capture taken outside the machine shows not one packet to
+  port 53 and 1383 packets of DNS over TLS to Quad9 alone. An ordinary program that tries to send
+  DNS itself, on 53 or on 853, is refused and logged. A resolver given the right address and the
+  wrong certificate name resolves nothing. Chik, before a resolver is chosen, sends no DNS at all.
+- VPN with a WireGuard server of our own: the tunnel carries traffic, and with it down neither
+  that server nor the internet can be reached, on both systems — the kill switch, measured. The
+  private key is in NetworkManager's 0600 file and nowhere else.
+- The self test passes with everything installed, on both.
+- Disk installation (encrypted and plain) boots under Secure Boot.
+
+**Never tested, and what we need from you:** any real hardware at all — Wi-Fi, sound, suspend,
+screens, docks — and any real VPN provider.

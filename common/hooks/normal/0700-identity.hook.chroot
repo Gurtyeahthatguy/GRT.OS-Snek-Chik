@@ -55,7 +55,16 @@ VERSION_CODENAME=trixie
 ID=$id
 ID_LIKE=debian
 HOME_URL="https://github.com/Gurtyeahthatguy"
+LOGO=grt-os
 OSR
+
+# LOGO names an icon, not a path: that is what the field is for, and every
+# program that draws it — the greeter, an About dialog, neofetch — looks the
+# name up in the icon theme. Both systems ship their own artwork under that one
+# name, so nothing has to know which system it is on. Checked here rather than
+# trusted: a LOGO= pointing at nothing draws a blank square and says nothing.
+[ -f /usr/share/icons/hicolor/128x128/apps/grt-os.png ] \
+	|| { echo "E: os-release names LOGO=grt-os and no such icon is installed" >&2; exit 1; }
 
 # /etc/os-release is the path most programs open. Debian ships it as a symlink
 # to the file above, and a build can leave a real file there instead — the
