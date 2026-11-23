@@ -58,7 +58,13 @@ upstream_file() {
 finish() {
 	local tree="$1" version="$2" arch="$3" pkg="$4"
 	local size
-	size="$(du -sk --exclude=DEBIAN "$tree" | cut -f1)"
+	# The bytes of the files and links, nothing the filesystem decides. du
+	# counted blocks, which depend on how this disk allocated the files: two
+	# builds of beta 5 gave Tor Browser an Installed-Size of 146944 and 146940,
+	# the only difference between them. A directory's own size varies the same
+	# way from one filesystem to the next, so directories are not counted.
+	size="$(find "$tree" -path "$tree/DEBIAN" -prune -o \( -type f -o -type l \) -printf '%s\n' |
+		awk '{ s += $1 } END { printf "%d\n", (s + 1023) / 1024 }')"
 	sed -e "s/@VERSION@/$version/g" -e "s/@SIZE@/$size/" \
 		"$ROOT/packages/$pkg/control" > "$tree/DEBIAN/control"
 	find "$tree" -type d -exec chmod 0755 {} +

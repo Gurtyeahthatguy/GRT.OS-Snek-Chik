@@ -240,11 +240,12 @@ can still install GRT Read, because nothing has to be fetched.
 | GRT Grid | Spreadsheets | available |
 | GRT Tables | Databases | available |
 
-All eight are available: GRT.Office 0.1.2 publishes a `.deb` for each, and each one is in the
+All eight are available: GRT.Office 0.5.0 publishes a `.deb` for each, and each one is in the
 pool on the medium. GRT Bible and GRT Sentry are separate categories, below.
 
 **What choosing any of them costs, stated on the page.** The first module pulls WebKitGTK and
-18 other packages from the pool, about 167 MB installed for all eight. That is a browser engine
+18 other packages from the pool, about 206 MB installed for all eight (measured on 0.1.2 as
+167 MB; the eight packages themselves grew from 32 to 71 MB in 0.5.0). That is a browser engine
 with a JIT arriving on a system that forbids runtime code generation everywhere else. It is the
 suite's architecture, not a packaging accident, and the user is told before they tick the box.
 Someone who installs nothing never has it.

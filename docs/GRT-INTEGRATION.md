@@ -3,7 +3,7 @@
 The suite ships as Debian packages in a flat apt repository on the medium itself. No custom
 repository to host, no signing infrastructure, and nothing installed until someone asks for it.
 
-Ten programs, all at 0.1.2, all published as releases of their own repositories:
+Ten programs, all at 0.5.0, all published as releases of their own repositories:
 
 | Module | Purpose | State | Snek | Chik |
 |---|---|---|---|---|
@@ -83,8 +83,8 @@ them were would be worth less than one that says none of this group is.
 
 Whether the programs work under those profiles is a separate question, and it is answered by
 `scripts/test-confinement.py`: it installs all ten in a booted image, launches each, and asks the
-kernel for the running process's label. In 0.1.2 all ten run as `<name> (enforce)` with nothing
-denied. In 0.1.1 — the first release whose packages loaded their profiles at all — none of them
+kernel for the running process's label. In 0.1.2, and again in 0.5.0 on beta 5, all ten run as
+`<name> (enforce)` with nothing denied. In 0.1.1 — the first release whose packages loaded their profiles at all — none of them
 started.
 
 **Metadata.** GRT Read rebuilds the files it saves and clears their metadata. There is no
