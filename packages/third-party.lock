@@ -24,7 +24,7 @@
 # together, and run ./scripts/fetch-third-party.sh, which says whether the new
 # pin checks out against its signature before anything is built from it.
 
-tor-browser|snek chik|15.0.25|https://archive.torproject.org/tor-package-archive/torbrowser/15.0.25/tor-browser-linux-x86_64-15.0.25.tar.xz|37432d6f4d9b1f1190ba2cfbbd4ab9dad5ccd52c14aa47a21795d08273f4a165|pgp:EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
-mullvad-browser|snek chik|15.0.25|https://archive.torproject.org/tor-package-archive/mullvadbrowser/15.0.25/mullvad-browser-linux-x86_64-15.0.25.tar.xz|be553c915882a8e9adc6b484f51749ec38c21f454b59dd1f712b38bf0b42de0c|pgp:EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
-brave-browser|snek|1.97.56|https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/brave-browser_1.97.56_amd64.deb|30e4cb89db380567e6fcdaab7110a17d6250517e22860c6bdb02eadf8993b669|apt:brave
+tor-browser|snek chik|16.0.1|https://archive.torproject.org/tor-package-archive/torbrowser/16.0.1/tor-browser-linux-x86_64-16.0.1.tar.xz|5b36ad610c20c81faa72caf27d1cd3a11f14a327c320b4cec581400016ba78b0|pgp:EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
+mullvad-browser|snek chik|16.0.2|https://archive.torproject.org/tor-package-archive/mullvadbrowser/16.0.2/mullvad-browser-linux-x86_64-16.0.2.tar.xz|c03bea00314eb3446280ca851f71a763b00c7c0d1dd47d425d0495063ae6c9fe|pgp:EF6E286DDA85EA2A4BA7DE684E2C6E8793298290
+brave-browser|snek|1.100.58|https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/brave-browser_1.100.58_amd64.deb|2d9d1e664efd60343c77324c836be402cbe57ce12549975584dfa7d073f156a5|apt:brave
 brave-keyring|snek|1.20-1|https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-keyring/brave-keyring_1.20-1.deb|9ea8725ad4241e4d30bc31b0d5213c7ce24b1dcd5247875b2de1bcba8c4e9b00|apt:brave
