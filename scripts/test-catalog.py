@@ -160,15 +160,24 @@ mark() { timeout 5 bash -c "exec 3<>/dev/tcp/192.0.2.$1/443" 2>/dev/null; true; 
 # ---------------- dns, before anything is chosen ----------------------------
 mark 1
 getent hosts deb.debian.org >/dev/null && say "GRT-DNS-BEFORE resolves" || say "GRT-DNS-BEFORE nothing"
-# One query, counted by the firewall's own counter: the log is rate limited
-# (10 a minute, burst 5) and was once silent here, so it is reported beside the
-# count and decides nothing.
+# One query from the live user, counted. Not by the log: it is rate limited
+# (10 a minute, burst 5), and on Chik systemd-resolved's own refused retries to
+# the network's resolver, dozens per lookup, spend it, which is why it was once
+# silent here. Not by the system's dns-refused counter either, which counts
+# resolved's packets too. A counter of the test's own, on the user's packets
+# only, after every rule that decides; it changes no verdict.
+# Added again after every reload: choosing a resolver runs nft -f, which
+# flushes the ruleset and this rule with it.
+user_counter() { nft add rule inet grt output meta skuid grt meta l4proto { tcp, udp } th dport { 53, 853 } counter comment \"grt-test-user-dns\"; }
+user_counter
+user_dns() { nft list chain inet grt output | awk '/grt-test-user-dns/ { for (i = 1; i <= NF; i++) if ($i == "packets") print $(i + 1) }'; }
 dns_refused() { nft list counter inet grt dns-refused | awk '/packets/ {print $2}'; }
 dmesg -C
-c0=$(dns_refused)
+u0=$(user_dns); c0=$(dns_refused)
 as_grt 'bash -c "exec 3<>/dev/udp/10.0.2.3/53; printf GRT >&3"' 2>/dev/null
 sleep 2
-say "GRT-ROGUE-53 $(( $(dns_refused) - c0 ))"
+say "GRT-ROGUE-53 $(( $(user_dns) - u0 ))"
+say "GRT-ROGUE-53-SYSTEM $(( $(dns_refused) - c0 ))"
 say "GRT-ROGUE-53-LOGGED $(dmesg | grep -c 'grt-egress-denied.*DPT=53 ')"
 
 # ---------------- programs, offline -----------------------------------------
@@ -192,9 +201,10 @@ say "GRT-DNS-AFTER $ok/4"
 say "GRT-DNS-PROTO $(resolvectl status | grep -m1 'Protocols' | tr -s ' ')"
 say "GRT-DNS-SERVER $(resolvectl status | grep -m1 'Current DNS Server' | tr -s ' ')"
 dmesg -C
-c0=$(dns_refused)
+user_counter
+u0=$(user_dns)
 as_grt 'bash -c "exec 3<>/dev/tcp/9.9.9.9/853" 2>/dev/null' ; sleep 1
-say "GRT-ROGUE-853 $(( $(dns_refused) - c0 ))"
+say "GRT-ROGUE-853 $(( $(user_dns) - u0 ))"
 say "GRT-ROGUE-853-LOGGED $(dmesg | grep -c 'grt-egress-denied.*DPT=853 ')"
 say "GRT-ANSWER-DNS $(sed -n '/^dns:/,/^$/p' /etc/grt-os/install.yaml | tr -s ' ' | tr '\n' ' ')"
 grt-software --dns custom --dns-servers "9.9.9.9#wrong.example.org" --execute >/dev/null 2>&1
@@ -483,7 +493,8 @@ def main():
         check(before == "resolves", "Snek resolves through the network's resolver", before)
     check(field("GRT-ROGUE-53") not in (None, "0"),
           "a DNS query sent by an ordinary program is refused, counted by the firewall",
-          f"{field('GRT-ROGUE-53')} counted, {field('GRT-ROGUE-53-LOGGED')} logged")
+          f"{field('GRT-ROGUE-53')} of the user's counted; system counter "
+          f"{field('GRT-ROGUE-53-SYSTEM')}, log {field('GRT-ROGUE-53-LOGGED')}")
 
     # ---- programs
     check(field("GRT-INSTALL-RC") == "0", f"all {len(ids)} programs install from the medium, offline")
@@ -504,7 +515,7 @@ def main():
     check("+DNSOverTLS" in proto, "resolved says DNS over TLS", proto)
     print(f"        {field('GRT-DNS-SERVER')}")
     check(field("GRT-ROGUE-853") not in (None, "0"),
-          "an ordinary program cannot reach Quad9's DoT port itself", f"{field('GRT-ROGUE-853')} counted, {field('GRT-ROGUE-853-LOGGED')} logged")
+          "an ordinary program cannot reach Quad9's DoT port itself", f"{field('GRT-ROGUE-853')} of the user's counted, log {field('GRT-ROGUE-853-LOGGED')}")
     check(field("GRT-DNS-WRONGNAME") == "refused",
           "a resolver whose certificate is not for the name given resolves nothing",
           field("GRT-DNS-WRONGNAME"))
