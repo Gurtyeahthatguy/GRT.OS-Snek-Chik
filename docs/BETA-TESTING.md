@@ -1,4 +1,4 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 4: the complete test list
+# GRT Snek OS / GRT Chik OS — 0.1.0 beta 5: the complete test list
 
 Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
 automated tests in virtual machines, but it has **never run on real hardware** — that is what we
@@ -6,11 +6,18 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta4-amd64.iso` | `4221eadf457caaf3cb5632f6e897762f2eb5686172fac5874b0b761d4a989f47` |
-| `grt-chik-os-0.1.0-beta4-amd64.iso` | `a814d7c956f040b514013b67b86a61ec75d3b465693e54e37b072d30c074d477` |
+| `grt-snek-os-0.1.0-beta5-amd64.iso` | `fbf76592b4d6a8e57c56990569658512e6a8c4f3cfa802943d410eb1d44fd920` |
+| `grt-chik-os-0.1.0-beta5-amd64.iso` | `f305751e2092879e97dfec243526294d51d07e32f68bf4960df8dc92198366e9` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
+
+**What changed in beta 5: newer programs.** The ten GRT programs move from 0.1.2 to 0.5.0, four
+releases at once: office formats including old .doc/.xls/.ppt, charts, drawing, OCR and forms in
+GRT Read, encrypted backups in Notes and Dates, and much more in Sentry and Bible. Tor Browser goes
+to 16.0.1, Mullvad Browser to 16.0.2, Brave to 1.100.58, and every Debian package to its current
+security update. The firewall now also counts what it refuses (test L-02b). Tests P-30 to P-36 are
+new; please do them on beta 5 even if you did the rest on beta 4.
 
 **What changed in beta 4: the look.** Every icon on the desktop is now yellow and black, and
 vector, so it is sharp at any size — in beta 3 most icons were blurred pictures, because the
@@ -39,7 +46,7 @@ else applies to both, and **should be done on both** if you can.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-beta4-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-beta5-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
@@ -96,6 +103,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 |---|---|---|
 | L-01 | `sudo ss -tulpn` | Nothing listening except on 127.0.0.x (and, with a VPN, WireGuard's own port) |
 | L-02 | `sudo nft list ruleset` | Input, forward and output policies are `drop` |
+| L-02b | `sudo nft list counters` | Two counters, `dns-refused` and `egress-refused`. Numbers above zero are normal; tell us how big they get after a day |
 | L-03 | MAC address: `ip link` before and after reconnecting to the same network | The address changes every connection |
 | L-04 | Host name: `hostname` | The fixed generic name `grt` (a random one would itself identify you) |
 | L-05 | `cat /etc/os-release` | Says GRT Snek OS / GRT Chik OS 0.1.0 |
@@ -172,6 +180,13 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-27 | **Metadata Cleaner**: clean a phone photo with GPS | The cleaned copy has no location (check with any EXIF viewer) |
 | P-28 | (Snek) **Flatseal** from the installer (needs network) | Installs and opens (Flathub is preconfigured) |
 | P-29 | Uncheck nothing / install a second batch later | Earlier programs stay installed |
+| P-30 | The GRT programs' version: Help → About in the office programs, Settings in Sentry and in Bible | Says 0.5.0 |
+| P-31 | **GRT Paper**: open a `.docx` and an old `.doc` someone sent you, save as `.odt` | Opens and saves; tell us what looks different from Word or LibreOffice |
+| P-32 | **GRT Grid**: open an `.xlsx` with formulas and charts | Values match Excel/LibreOffice |
+| P-33 | **GRT Read**: OCR a scanned page, with no network | Text becomes selectable |
+| P-34 | **GRT Notes** or **Dates**: encrypted backup onto a USB stick | The backup is written to the stick. This permission is new and has never been tried on a real machine |
+| P-35 | Print from Paper or Read to a real printer | Prints. Never tested with the programs confined |
+| P-36 | `sudo journalctl -k \| grep -c DENIED` after using the GRT programs for a while | `0`. Anything else: send us the lines |
 
 ## D. DNS — who answers your lookups
 
@@ -294,13 +309,17 @@ virtual machine, not read off a configuration file:
   restrictions (`!home`, `!host`, `devices=dri`) are in force.
 - ClamAV's signatures download through the firewall; clamscan finds EICAR and passes a clean file.
 - DNS: after choosing Quad9, a packet capture taken outside the machine shows not one packet to
-  port 53 and 1383 packets of DNS over TLS to Quad9 alone. An ordinary program that tries to send
-  DNS itself, on 53 or on 853, is refused and logged. A resolver given the right address and the
+  port 53 and DNS over TLS to Quad9 alone. An ordinary program that tries to send DNS itself, on
+  53 or on 853, is refused, measured by a firewall counter (the log is rate limited and can skip
+  lines). A resolver given the right address and the
   wrong certificate name resolves nothing. Chik, before a resolver is chosen, sends no DNS at all.
 - VPN with a WireGuard server of our own: the tunnel carries traffic, and with it down neither
   that server nor the internet can be reached, on both systems — the kill switch, measured. The
   private key is in NetworkManager's 0600 file and nowhere else.
 - The self test passes with everything installed, on both.
+- The ten GRT programs at 0.5.0 run under their profiles in enforce mode, 0 denials, on both.
+- (Chik) Encrypted persistence: the home survives two reboots, system files do not.
+- (Chik) Two builds of the same commit give the same image, byte for byte.
 - The look, on both: icons drawn as vectors in yellow and black, every window title in
   blackletter (the installer's included), the GTK 3 and GTK 4 themes loading without a single
   error, and an installed system's login screen in the same theme.
