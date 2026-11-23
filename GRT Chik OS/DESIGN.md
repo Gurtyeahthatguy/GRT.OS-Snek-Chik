@@ -50,7 +50,9 @@ intel_iommu=on amd_iommu=on efi=disable_early_pci_dma debugfs=off
   until the selftest was taught to read what the kernel said rather than what it was passed
 - `lockdown=confidentiality` blocks reading kernel memory even as root
 - `module.sig_enforce=1` refuses unsigned modules; `kernel.modules_disabled=1` is set once boot
-  completes, so no module can be loaded afterwards at all
+  completes, so no module can be loaded afterwards at all. What must work later is loaded before
+  that: WireGuard, and what the installer needs to write a disk (device mapper, dm-crypt, ext4,
+  FAT), measured from an installation rather than guessed
 - IOMMU on and early PCI DMA disabled — this is the Thunderbolt / PCIe DMA attack path, and it
   is the one hardware attack an ordinary user actually faces at a border or in a hotel room
 

@@ -143,6 +143,9 @@ Nothing is written until the last page. It can be reopened at any time.
 | I-04 | Graphics page | (Chik) states proprietary drivers are never installed; (Snek) explains how to add them yourself |
 | I-05 | Summary page | Lists every command and file that will be written, before anything runs |
 | I-06 | Run page with "Dry run" ticked (default) | Prints what would happen, changes nothing |
+| I-06b | After the dry run, untick the box | The button changes from *Dry run* to *Install* and works. **If it stays greyed out or does nothing, that is the bug beta 5 had — report it** |
+| I-06c | Leave the user name empty, then open the summary | A line in orange at the top says what is missing and on which page; the last page refuses before changing anything |
+| I-06d | (Chik) Install to a disk from the window, encrypted | Runs to the end with "finished"; the log follows the newest line. **Beta 5 stopped at `cryptsetup open` with "Cannot initialize device-mapper"** |
 | I-07 | Reopen the installer after installing something | Installed programs show "(installed)"; your DNS and VPN choices are pre-selected, not reset |
 
 ## P. Programs — everything installs offline

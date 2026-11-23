@@ -108,6 +108,13 @@ if [ "$PROFILE" = chik ]; then
 	grep -qw '^wireguard' /proc/modules \
 		&& ok "WireGuard loaded before module loading closed" \
 		|| bad "WireGuard" "not loaded, and after boot it cannot be: no VPN could start"
+	missing=""
+	for m in dm_crypt ext4 vfat nls_cp437 nls_ascii; do
+		grep -qw "^$m" /proc/modules || missing="$missing $m"
+	done
+	[ -z "$missing" ] \
+		&& ok "the installer's modules loaded before module loading closed" \
+		|| bad "installer modules" "not loaded:$missing; the installer cannot write a disk from this session"
 fi
 
 grep -q 'cloned-mac-address=random' /etc/NetworkManager/conf.d/00-grt-privacy.conf 2>/dev/null \

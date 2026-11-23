@@ -67,6 +67,7 @@ enum VpnPick {
     Provider(String),
 }
 
+#[derive(Clone)]
 struct Setup {
     /// None until a resolver is chosen, which on Chik is the state a fresh
     /// system is in: nothing resolves, and nothing is chosen for anyone.
@@ -127,6 +128,33 @@ impl Setup {
 
     /// The choices as the network plan wants them, or why they cannot be made:
     /// a provider picked with no file, or a file that is not a usable one.
+    /// What the pages still lack for an installation to a disk, or None. The
+    /// core checks the names again; the two copies of each secret only the
+    /// window has, and a passphrase typed differently twice must stop the
+    /// installation, not pick one of the two.
+    fn missing(&self) -> Option<&'static str> {
+        self.disk?;
+        if self.encrypt && self.passphrase.is_empty() {
+            return Some("the disk needs a passphrase (the disk page)");
+        }
+        if self.encrypt && self.passphrase != self.passphrase_again {
+            return Some("the two passphrases are not the same (the disk page)");
+        }
+        if self.username.trim().is_empty() {
+            return Some("the system needs a user name (the account page)");
+        }
+        if self.hostname.trim().is_empty() {
+            return Some("the system needs a host name (the account page)");
+        }
+        if self.password.is_empty() {
+            return Some("the account needs a password (the account page)");
+        }
+        if self.password != self.password_again {
+            return Some("the two passwords are not the same (the account page)");
+        }
+        None
+    }
+
     fn choices(&self, profile: Profile, manifest: &Manifest) -> Result<Choices, String> {
         let vpn = match &self.vpn {
             VpnPick::Keep => VpnChoice::Keep,
@@ -346,7 +374,9 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     stack.add_named(&target_page(&w, setup.clone()), Some("target"));
     stack.add_named(&account_page(setup.clone()), Some("account"));
     stack.add_named(&summary_page(&w, setup.clone(), &stack), Some("summary"));
-    let (run_widget, start_button) = run_page(&w, setup.clone(), &log);
+    let back = gtk::Button::with_label("Back");
+    let next = gtk::Button::with_label("Next");
+    let (run_widget, start_button) = run_page(&w, setup.clone(), &log, &[back.clone(), next.clone()]);
     stack.add_named(&run_widget, Some("run"));
 
     let nav = gtk::Box::builder()
@@ -357,8 +387,6 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         .margin_end(18)
         .halign(gtk::Align::End)
         .build();
-    let back = gtk::Button::with_label("Back");
-    let next = gtk::Button::with_label("Next");
     next.add_css_class("suggested-action");
     nav.append(&back);
     nav.append(&next);
@@ -404,7 +432,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
 
     // A portrait of the last page with an empty log would say nothing about
     // whether the button is wired to anything, so in that one case it is
-    // pressed first. It is a dry run: the checkbox on that page starts ticked.
+    // pressed first. It is a dry run: the box on that page starts ticked.
     if opts.screenshot.is_some() && opts.page.as_deref() == Some("run") {
         start_button.emit_clicked();
     }
@@ -1106,7 +1134,12 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
         .row_spacing(8)
         .column_spacing(10)
         .build();
-    let user = gtk::Entry::builder().placeholder_text("grt").build();
+    // No placeholder that looks like an answer. It used to be a grey "grt",
+    // which beta testers read as a name already filled in; the box was empty,
+    // and the installation was refused at the last page.
+    let user = gtk::Entry::builder()
+        .placeholder_text("required: a name in lowercase, such as anna")
+        .build();
     let host = gtk::Entry::builder()
         .text(setup.borrow().hostname.clone())
         .build();
@@ -1170,6 +1203,14 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
     note.add_css_class("grt-warn");
     p.append(&note);
 
+    // What stops it, if anything, where it cannot be missed. A refusal used
+    // to be one indented line in the middle of the list below.
+    let blocker = body("");
+    blocker.add_css_class("grt-warn");
+    blocker.add_css_class("heading");
+    blocker.set_visible(false);
+    p.append(&blocker);
+
     let view = gtk::TextView::builder()
         .editable(false)
         .monospace(true)
@@ -1187,6 +1228,7 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
     let refresh = {
         let setup = setup.clone();
         let view = view.clone();
+        let blocker = blocker.clone();
         let disks = w.disks.clone();
         let manifest_text = w.manifest.clone();
         let profile = w.branding.profile;
@@ -1196,6 +1238,7 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
         move || {
             let s = setup.borrow();
             let mut text = String::new();
+            let mut stop: Option<String> = s.missing().map(str::to_string);
 
             text.push_str("Network:\n");
             match s.choices(fw_profile(profile), &manifest_text) {
@@ -1208,7 +1251,10 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
                         text.push_str(&format!("    {line}\n"));
                     }
                 }
-                Err(e) => text.push_str(&format!("    cannot be set up: {e}\n")),
+                Err(e) => {
+                    text.push_str(&format!("    cannot be set up: {e}\n"));
+                    stop.get_or_insert(e.to_string());
+                }
             }
             text.push('\n');
 
@@ -1249,11 +1295,21 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
                                 text.push_str(&format!("     {}\n", st.why()));
                             }
                         }
-                        Err(e) => text.push_str(&format!("    {e}\n")),
+                        Err(e) => {
+                            text.push_str(&format!("    {e}\n"));
+                            stop.get_or_insert(e.to_string());
+                        }
                     }
                 }
             }
             view.buffer().set_text(&text);
+            match stop {
+                Some(why) => {
+                    blocker.set_text(&format!("Cannot be done yet: {why}. Go Back and give it; until then the last page refuses."));
+                    blocker.set_visible(true);
+                }
+                None => blocker.set_visible(false),
+            }
         }
     };
     refresh();
@@ -1269,29 +1325,49 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
 }
 
 fn run_page(
-    w: &Wizard,
+    w: &Rc<Wizard>,
     setup: Rc<RefCell<Setup>>,
     log: &gtk::TextView,
+    nav: &[gtk::Button],
 ) -> (gtk::Box, gtk::Button) {
     let p = page();
     p.append(&heading("Doing it"));
     p.append(&body(
-        "Each step is shown as it finishes. If one fails, the rest are not run \
-         and the reason is printed here.",
+        "First a dry run: with the box ticked, every command is printed and none \
+         is run. Read it, then untick the box and press Install. Each step is \
+         shown as it finishes. If one fails, the rest are not run and the reason \
+         is printed here.",
     ));
 
     let dry = gtk::CheckButton::with_label(
         "Dry run: print every command and run none of them",
     );
-    // Ticked, deliberately. This installer has never written to a real disk,
-    // and the first person to find out should be someone who chose to.
+    // Ticked, deliberately: the first press of the button shows what would
+    // happen, and writing to a disk takes a second, separate decision.
     dry.set_active(true);
     p.append(&dry);
 
-    let start = gtk::Button::with_label("Start");
-    start.add_css_class("destructive-action");
+    // The button says what it will do. One "Start" for both used to sit under
+    // a ticked box, and after the dry run it stayed greyed out for good: the
+    // real installation could not be started at all without closing the
+    // window and answering every page again.
+    let start = gtk::Button::new();
     start.set_halign(gtk::Align::Start);
     p.append(&start);
+    let label = {
+        let start = start.clone();
+        move |dry_run: bool| {
+            if dry_run {
+                start.set_label("Dry run");
+                start.remove_css_class("destructive-action");
+            } else {
+                start.set_label("Install");
+                start.add_css_class("destructive-action");
+            }
+        }
+    };
+    label(true);
+    dry.connect_toggled(move |c| label(c.is_active()));
 
     p.append(
         &gtk::ScrolledWindow::builder()
@@ -1301,135 +1377,195 @@ fn run_page(
     );
 
     let log = log.clone();
-    let disks = w.disks.clone();
-    let manifest = w.manifest.clone();
-    let profile = w.branding.profile;
-    let os_name = w.branding.os_name;
-    let cmdline = w.live_cmdline.clone();
+    let w = w.clone();
+    let nav = nav.to_vec();
+    let dry_box = dry.clone();
     start.connect_clicked(move |button| {
-        // Once only: a second press in the middle of an install would start a
-        // second one over the top of it.
-        button.set_sensitive(false);
-        let mode = if dry.is_active() { Mode::DryRun } else { Mode::Execute };
-        let s = setup.borrow();
+        let mode = if dry_box.is_active() { Mode::DryRun } else { Mode::Execute };
 
-        // The network first, and before the disk deliberately: the copy to the
-        // new system is an rsync of /, so the resolver, the VPN and the rules
-        // set now are what the installed system wakes up with. Set after it,
-        // they would exist only on the live session, which ends at the next
-        // reboot.
-        append_and_draw(&log, "— network —");
-        let choices = match s.choices(fw_profile(profile), &manifest) {
-            Ok(c) => c,
-            Err(e) => {
-                append_and_draw(&log, &format!("refused: {e}"));
-                append_and_draw(&log, "stopped here: nothing was changed");
-                return;
-            }
-        };
-        let net = network::plan(&choices);
+        // While it runs nothing else can be pressed. The log is drawn by
+        // letting GTK handle events between steps, and those include clicks:
+        // a second press would start a second installation over the first,
+        // and Back would let the choices change under a running one.
+        button.set_sensitive(false);
+        dry_box.set_sensitive(false);
+        for b in &nav {
+            b.set_sensitive(false);
+        }
+
+        // A copy of the choices, for the same reason: a borrow held across
+        // those events would make any page that records a choice panic.
+        let s = setup.borrow().clone();
+        log.buffer().set_text("");
+        let finished = perform(&log, &s, &w, mode);
+
         match mode {
             Mode::DryRun => {
-                for line in network::describe(&net) {
-                    append_and_draw(&log, &format!("would {line}"));
+                append_and_draw(
+                    &log,
+                    if finished {
+                        "— dry run finished: nothing was changed. To do it, untick the box above and press Install. —"
+                    } else {
+                        "— the dry run stopped: nothing was changed. Go Back, change the choice it names, and try again. —"
+                    },
+                );
+                button.set_sensitive(true);
+                dry_box.set_sensitive(true);
+                for b in &nav {
+                    b.set_sensitive(true);
                 }
             }
-            Mode::Execute => {
-                for (line, r) in network::apply(&net) {
-                    match r {
-                        Ok(()) => append_and_draw(&log, &format!("ok         {line}")),
-                        Err(e) => {
-                            append_and_draw(&log, &format!("FAILED     {line}"));
-                            if !e.is_empty() {
-                                append_and_draw(&log, &format!("           {e}"));
-                            }
-                            append_and_draw(&log, "stopped here: nothing after this was run");
-                            return;
-                        }
-                    }
-                }
-            }
+            // After a real run, nothing is offered again: whether it finished
+            // or stopped half way, the next thing to do is not on this page.
+            Mode::Execute => append_and_draw(
+                &log,
+                match (finished, s.disk.is_some()) {
+                    (true, true) => "— finished. Shut down, remove the installation medium, and start the computer from the disk. —",
+                    (true, false) => "— finished. The choices apply to this session; no disk was written. —",
+                    (false, _) => "— stopped. The reason is above. Close this window; nothing after the failed step was run. —",
+                },
+            ),
         }
-
-        let chosen = s.entries(&manifest, profile);
-        if !chosen.is_empty() {
-            append_and_draw(&log, "— programs —");
-            match grt_installer_core::plan::plan(&chosen) {
-                Ok(actions) => {
-                    for outcome in grt_installer_core::execute::run(&actions, mode) {
-                        append_and_draw(&log, &describe_software(&outcome));
-                    }
-                }
-                Err(e) => append_and_draw(&log, &format!("refused: {e}")),
-            }
-        }
-
-        // The record: /etc/grt-os/install.yaml, written from the machine as it
-        // now is and before the copy to disk, so the installed system carries
-        // it. It names every secret that was given and where it went, and never
-        // a value — the core renders it and a test proves no secret gets in.
-        match mode {
-            Mode::DryRun => append_and_draw(&log, &format!("would write {}", record::ANSWER_FILE)),
-            Mode::Execute => {
-                let mut answers = record::answers_now(os_name, fw_profile(profile), &manifest);
-                if s.disk.is_some() {
-                    if s.encrypt {
-                        answers.secrets.push(Secret::new("disk passphrase", "the LUKS header", "n/a", ""));
-                    }
-                    answers.secrets.push(Secret::new(
-                        &format!("password for {}", s.username.trim()),
-                        "/etc/shadow on the installed system",
-                        "0640",
-                        "",
-                    ));
-                }
-                let text = grt_installer_core::answer::render(&answers);
-                match record::write_answer_file(&text) {
-                    Ok(()) => append_and_draw(&log, &format!("ok         wrote {}", record::ANSWER_FILE)),
-                    Err(e) => append_and_draw(&log, &format!("FAILED     {e}")),
-                }
-                let installed = record::installed(&manifest, profile);
-                if !installed.is_empty() {
-                    match record::remember_selection(&installed) {
-                        Ok(p) => append_and_draw(&log, &format!("ok         remembered the programs in {}", p.display())),
-                        Err(e) => append_and_draw(&log, &format!("note       the programs will not come back after a reboot: {e}")),
-                    }
-                }
-            }
-        }
-
-        let Some(disk) = s.disk.and_then(|i| disks.get(i)) else {
-            append_and_draw(&log, "— no disk chosen: nothing was written to any disk —");
-            return;
-        };
-        append_and_draw(&log, "— the system —");
-        let layout = Layout {
-            disk: disk.path.clone(),
-            encrypt: s.encrypt,
-            esp_mib: target::ESP_MIB,
-            boot_mib: target::BOOT_MIB,
-            discard: s.discard,
-            hostname: s.hostname.clone(),
-            username: s.username.clone(),
-            live_cmdline: cmdline.clone(),
-        };
-        let steps = match target::plan(&layout, disk) {
-            Ok(steps) => steps,
-            Err(e) => {
-                append_and_draw(&log, &format!("refused: {e}"));
-                return;
-            }
-        };
-        let (passphrase, password) =
-            credentials(&s.username, s.encrypt.then_some(s.passphrase.as_str()), &s.password);
-        let creds = Credentials {
-            passphrase: passphrase.as_ref(),
-            password: &password,
-            username: &s.username,
-        };
-        execute_into(&log, &steps, &layout, &creds, mode);
     });
     (p, start)
+}
+
+/// Does the installation, or in a dry run prints it. True when it ran to the
+/// end; false when a step failed or was refused, and everything after it was
+/// left alone.
+fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
+    let profile = w.branding.profile;
+    let manifest = &w.manifest;
+
+    // Everything that can refuse is asked first, before anything is changed.
+    // The disk used to be planned last, so a missing user name stopped the
+    // installation after the network had already been set: half of it done.
+    if let Some(why) = s.missing() {
+        append_and_draw(log, &format!("refused: {why}"));
+        append_and_draw(log, "stopped here: nothing was changed");
+        return false;
+    }
+    let target = match s.disk.and_then(|i| w.disks.get(i)) {
+        None => None,
+        Some(disk) => {
+            let layout = Layout {
+                disk: disk.path.clone(),
+                encrypt: s.encrypt,
+                esp_mib: target::ESP_MIB,
+                boot_mib: target::BOOT_MIB,
+                discard: s.discard,
+                hostname: s.hostname.clone(),
+                username: s.username.clone(),
+                live_cmdline: w.live_cmdline.clone(),
+            };
+            match target::plan(&layout, disk) {
+                Ok(steps) => Some((layout, steps)),
+                Err(e) => {
+                    append_and_draw(log, &format!("refused: {e}"));
+                    append_and_draw(log, "stopped here: nothing was changed");
+                    return false;
+                }
+            }
+        }
+    };
+
+    // The network first, and before the disk deliberately: the copy to the
+    // new system is an rsync of /, so the resolver, the VPN and the rules set
+    // now are what the installed system wakes up with. Set after it, they
+    // would exist only on the live session, which ends at the next reboot.
+    append_and_draw(log, "— network —");
+    let choices = match s.choices(fw_profile(profile), manifest) {
+        Ok(c) => c,
+        Err(e) => {
+            append_and_draw(log, &format!("refused: {e}"));
+            append_and_draw(log, "stopped here: nothing was changed");
+            return false;
+        }
+    };
+    let net = network::plan(&choices);
+    match mode {
+        Mode::DryRun => {
+            for line in network::describe(&net) {
+                append_and_draw(log, &format!("would {line}"));
+            }
+        }
+        Mode::Execute => {
+            for (line, r) in network::apply(&net) {
+                match r {
+                    Ok(()) => append_and_draw(log, &format!("ok         {line}")),
+                    Err(e) => {
+                        append_and_draw(log, &format!("FAILED     {line}"));
+                        if !e.is_empty() {
+                            append_and_draw(log, &format!("           {e}"));
+                        }
+                        append_and_draw(log, "stopped here: nothing after this was run");
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    let chosen = s.entries(manifest, profile);
+    if !chosen.is_empty() {
+        append_and_draw(log, "— programs —");
+        match grt_installer_core::plan::plan(&chosen) {
+            Ok(actions) => {
+                for outcome in grt_installer_core::execute::run(&actions, mode) {
+                    append_and_draw(log, &describe_software(&outcome));
+                }
+            }
+            Err(e) => append_and_draw(log, &format!("refused: {e}")),
+        }
+    }
+
+    // The record: /etc/grt-os/install.yaml, written from the machine as it
+    // now is and before the copy to disk, so the installed system carries it.
+    // It names every secret that was given and where it went, and never a
+    // value — the core renders it and a test proves no secret gets in.
+    match mode {
+        Mode::DryRun => append_and_draw(log, &format!("would write {}", record::ANSWER_FILE)),
+        Mode::Execute => {
+            let mut answers = record::answers_now(w.branding.os_name, fw_profile(profile), manifest);
+            if s.disk.is_some() {
+                if s.encrypt {
+                    answers.secrets.push(Secret::new("disk passphrase", "the LUKS header", "n/a", ""));
+                }
+                answers.secrets.push(Secret::new(
+                    &format!("password for {}", s.username.trim()),
+                    "/etc/shadow on the installed system",
+                    "0640",
+                    "",
+                ));
+            }
+            let text = grt_installer_core::answer::render(&answers);
+            match record::write_answer_file(&text) {
+                Ok(()) => append_and_draw(log, &format!("ok         wrote {}", record::ANSWER_FILE)),
+                Err(e) => append_and_draw(log, &format!("FAILED     {e}")),
+            }
+            let installed = record::installed(manifest, profile);
+            if !installed.is_empty() {
+                match record::remember_selection(&installed) {
+                    Ok(p) => append_and_draw(log, &format!("ok         remembered the programs in {}", p.display())),
+                    Err(e) => append_and_draw(log, &format!("note       the programs will not come back after a reboot: {e}")),
+                }
+            }
+        }
+    }
+
+    let Some((layout, steps)) = target else {
+        append_and_draw(log, "— no disk chosen: nothing was written to any disk —");
+        return true;
+    };
+    append_and_draw(log, "— the system —");
+    let (passphrase, password) =
+        credentials(&s.username, s.encrypt.then_some(s.passphrase.as_str()), &s.password);
+    let creds = Credentials {
+        passphrase: passphrase.as_ref(),
+        password: &password,
+        username: &s.username,
+    };
+    execute_into(log, &steps, &layout, &creds, mode)
 }
 
 fn describe_software(outcome: &grt_installer_core::execute::Outcome) -> String {
@@ -1458,20 +1594,28 @@ pub fn append_and_draw(log: &gtk::TextView, line: &str) {
     let mut end = buffer.end_iter();
     buffer.insert(&mut end, line);
     buffer.insert(&mut end, "\n");
+    // Follow the newest line. Without this an installation that ran past the
+    // bottom of the view looked stopped at whatever line still fitted.
+    let mark = buffer
+        .mark("grt-end")
+        .unwrap_or_else(|| buffer.create_mark(Some("grt-end"), &buffer.end_iter(), false));
+    buffer.move_mark(&mark, &buffer.end_iter());
+    log.scroll_mark_onscreen(&mark);
     while glib::MainContext::default().iteration(false) {}
 }
 
-/// Runs an installation plan into the log view.
+/// Runs an installation plan into the log view. True when every step was
+/// run, or in a dry run printed.
 pub fn execute_into(
     log: &gtk::TextView,
     steps: &[target::Step],
     layout: &Layout,
     creds: &Credentials,
     mode: Mode,
-) {
+) -> bool {
     if let Err(e) = install::credentials_complete(steps, creds) {
         append_and_draw(log, &format!("refused: {e}"));
-        return;
+        return false;
     }
     for step in steps {
         match install::step_once(step, layout, creds, mode) {
@@ -1487,10 +1631,11 @@ pub fn execute_into(
                     append_and_draw(log, &format!("           {output}"));
                 }
                 append_and_draw(log, "stopped here: nothing after this was run");
-                return;
+                return false;
             }
         }
     }
+    true
 }
 
 /// The two secrets, as the core wants them.
