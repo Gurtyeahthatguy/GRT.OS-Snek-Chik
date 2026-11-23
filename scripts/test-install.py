@@ -55,6 +55,16 @@ echo "GRT-LIVE-USER-BEFORE=$(id grt >/dev/null 2>&1 && echo present || echo abse
 mkdir -p /tmp/p && tar -C /tmp/p -xf /dev/vda
 I=/usr/bin/grt-software
 [ -x /tmp/p/installer ] && I=/tmp/p/installer && echo GRT-USING-INJECTED-INSTALLER >$S
+# The window is opened from a desktop, after Chik has closed module loading;
+# this boot never reaches that point by itself, so it is closed here. Without
+# it the test installed with every module still loadable and passed while the
+# window's installation failed at the device mapper. The service's own sysctl,
+# not the service: it wants multi-user.target, which starts a login on this
+# serial line and cuts the installer's output off.
+if [ -e /usr/lib/systemd/system/grt-lock-modules.service ]; then
+  sysctl -q kernel.modules_disabled=1
+  echo "GRT-MODULES-LOCKED=$(cat /proc/sys/kernel/modules_disabled)" >$S
+fi
 echo GRT-INSTALL-START >$S
 $I --install-to /dev/vdb --user @USER@ --hostname @HOST@ --password-file /tmp/p/pw --passphrase-file /tmp/p/pp --encrypt --execute >$S 2>&1
 echo "GRT-INSTALL-RC=$?" >$S
@@ -269,6 +279,12 @@ def main():
     if esp:
         print("   what the ESP holds: " + "  ".join(e.replace("/mnt/esp", "") or "/" for e in esp if e.count("/") >= 3))
 
+    locked = re.search(r"GRT-MODULES-LOCKED=(\d)", text1)
+    if "chik" in name:
+        print(f"   module loading closed before installing, as on a desktop: "
+              f"{'yes' if locked and locked.group(1) == '1' else 'NO'}")
+        if not locked or locked.group(1) != "1":
+            ok = False
     rc = re.search(r"GRT-INSTALL-RC=(\d+)", text1)
     steps_ok = len(re.findall(r"^ok\s{9}", text1, re.M))
     failed = [l for l in text1.splitlines() if l.startswith(("FAILED", "           "))]
