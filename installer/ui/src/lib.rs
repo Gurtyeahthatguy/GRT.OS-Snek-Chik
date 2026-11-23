@@ -272,6 +272,9 @@ fn css() {
         button.suggested-action:hover { background: #ffd633; }
         button.destructive-action { background: #b3261e; color: #ffffff; }
         checkbutton check:checked, checkbutton radio:checked { background: #ffcc00; color: #0d0d0d; }
+        /* GTK 4's selected row is blue once the list has the focus; the
+           disk chosen on the target page turned blue under yellow text. */
+        row:selected, row:selected:focus, row:selected:focus-within { background: #5c4700; color: #ffcc00; }
         ",
     );
     if let Some(display) = gtk::gdk::Display::default() {

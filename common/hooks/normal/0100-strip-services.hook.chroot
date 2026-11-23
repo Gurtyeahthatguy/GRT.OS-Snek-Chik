@@ -33,13 +33,16 @@ done
 rm -f /usr/lib/NetworkManager/conf.d/20-connectivity-debian.conf
 rm -f /etc/NetworkManager/conf.d/20-connectivity-debian.conf
 
+# A service masked alone leaves its socket behind, and systemd then fails to
+# listen on it at every boot: "Failed to listen on systemd-hostnamed.socket",
+# in red, on both systems, live and installed.
 for unit in \
 	avahi-daemon.service avahi-daemon.socket \
 	cups.service cups.socket cups-browsed.service \
 	ssh.service ssh.socket \
 	rpcbind.service rpcbind.socket \
 	debug-shell.service \
-	systemd-hostnamed.service
+	systemd-hostnamed.service systemd-hostnamed.socket
 do
 	systemctl mask "$unit" 2>/dev/null || true
 done
