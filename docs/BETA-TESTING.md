@@ -6,11 +6,13 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta5-amd64.iso` | `fbf76592b4d6a8e57c56990569658512e6a8c4f3cfa802943d410eb1d44fd920` |
-| `grt-chik-os-0.1.0-beta5-amd64.iso` | `f305751e2092879e97dfec243526294d51d07e32f68bf4960df8dc92198366e9` |
+| `grt-snek-os-0.1.0-beta5-amd64.iso` | `798080f9ca5c5e109f38e24d51d75b4c9689106447927fe18da993c7c0c2aa37` |
+| `grt-chik-os-0.1.0-beta5-amd64.iso` | `2d271440c6e9537ad783c73339acbbf0c9eafffe1bb990098be268a2ba60061d` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
+
+**Beta 5 was rebuilt on 23 November, under the same name.** Check the sha256 above: if yours is `fbf76592…` (Snek) or `f305751e…` (Chik), you have the first build, whose installer could not install from its last page. Download it again. The rebuild fixes that page (tests I-06b to I-06d) and a red line at every boot.
 
 **What changed in beta 5: newer programs.** The ten GRT programs move from 0.1.2 to 0.5.0, four
 releases at once: office formats including old .doc/.xls/.ppt, charts, drawing, OCR and forms in
