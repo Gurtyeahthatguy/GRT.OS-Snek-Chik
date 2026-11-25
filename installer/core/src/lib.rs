@@ -21,6 +21,7 @@ pub mod install;
 pub mod unattended;
 pub mod record;
 pub mod cli;
+pub mod persistence;
 
 pub use manifest::{Entry, Manifest, State};
 pub use disk::{Disk, Refusal};

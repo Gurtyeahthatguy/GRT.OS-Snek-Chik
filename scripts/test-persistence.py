@@ -16,11 +16,21 @@ rebuilt from the ISO every time, which the design refuses.
 The passphrase is typed over a bidirectional serial console, because that is
 what a person does and there is no reason for the test to take an easier path
 than the user.
+
+    ./scripts/test-persistence.py [--via-installer [--installer PATH]] <iso>
+
+--via-installer is the way the installer's persistence page does it: the stick
+holds the image and free space and nothing else, and boot 1 runs
+`grt-software --persistence`, which finds the stick, adds the partition and
+makes the volume. Without it, the test adds the partition from outside and
+calls persistence-setup, the way a person did with cfdisk before the page
+existed. --installer replaces the image's installer for the run.
 """
 
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -30,7 +40,8 @@ import time
 from pathlib import Path
 
 PASSPHRASE = "correct-horse-battery-staple"
-DISK_MB = 700
+# Above the installer's 1 GiB minimum, so both ways can use the same stick.
+DISK_MB = 1200
 
 
 def sh(cmd, **kw):
@@ -112,7 +123,7 @@ class Serial:
 
 
 def boot(work: Path, disk: Path, append: str, label: str,
-         timeout=420, answer_passphrase=False):
+         timeout=420, answer_passphrase=False, payload: Path = None):
     sock = f"/tmp/grt-ser-{os.getpid()}-{label}"
     if os.path.exists(sock):
         os.unlink(sock)
@@ -132,6 +143,7 @@ def boot(work: Path, disk: Path, append: str, label: str,
         "-device", "qemu-xhci,id=xhci",
         "-drive", f"file={disk},format=raw,if=none,id=stick",
         "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on",
+        *(["-drive", f"file={payload},format=raw,if=virtio,readonly=on"] if payload else []),
         "-display", "none",
         "-serial", f"unix:{sock},server,nowait",
         "-no-reboot",
@@ -174,9 +186,18 @@ def run_cmd(script: str) -> str:
 
 
 def main():
-    if len(sys.argv) < 2:
-        raise SystemExit("usage: test-persistence.py <iso>")
-    iso = Path(sys.argv[1]).resolve()
+    args = sys.argv[1:]
+    via_installer = "--via-installer" in args
+    if via_installer:
+        args.remove("--via-installer")
+    injected = None
+    if "--installer" in args:
+        i = args.index("--installer")
+        injected = Path(args[i + 1]).resolve()
+        del args[i:i + 2]
+    if len(args) != 1:
+        raise SystemExit("usage: test-persistence.py [--via-installer [--installer PATH]] <iso>")
+    iso = Path(args[0]).resolve()
     if not iso.is_file():
         raise SystemExit(f"no such ISO: {iso}")
 
@@ -206,26 +227,34 @@ def main():
     q_disk, q_iso = shlex.quote(str(disk)), shlex.quote(str(iso))
     sh(f"truncate -s {start * 512 + DISK_MB * 1024 * 1024} {q_disk}")
     sh(f"dd if={q_iso} of={q_disk} bs=4M conv=notrunc status=none")
-    sh(f"printf '{start},,L\\n' | sfdisk -q --append {q_disk}", capture_output=True)
+    if via_installer:
+        print(f"   stick: the image and {DISK_MB} MiB free after it; the installer adds the partition")
+    else:
+        sh(f"printf '{start},,L\\n' | sfdisk -q --append {q_disk}", capture_output=True)
 
-    # Which partition number did that become? A hybrid Debian ISO already has
-    # two of its own — the ISO9660 filesystem and a small EFI system partition —
-    # so the new one is the third. Hardcoding 2 pointed persistence-setup at the
-    # ESP, and only cryptsetup refusing a 3 MiB device stopped it from
-    # reformatting the thing that boots the stick. Read it back instead.
-    listing = subprocess.run(["sfdisk", "-l", "-o", "Device,Start", str(disk)],
-                             capture_output=True, text=True).stdout
-    part_no = None
-    for line in listing.splitlines():
-        fields = line.split()
-        if len(fields) == 2 and fields[1].isdigit() and int(fields[1]) == start:
-            m = re.search(r"(\d+)$", fields[0])
-            if m:
-                part_no = int(m.group(1))
-    if part_no is None:
-        raise SystemExit(f"could not find the partition starting at sector {start}:\n{listing}")
-    part = f"/dev/sda{part_no}"
-    print(f"   stick: ISO + a {DISK_MB} MiB partition at sector {start} -> {part}")
+    def find_part():
+        # Which partition number did that become? A hybrid Debian ISO already has
+        # two of its own — the ISO9660 filesystem and a small EFI system partition —
+        # so the new one is the third. Hardcoding 2 pointed persistence-setup at the
+        # ESP, and only cryptsetup refusing a 3 MiB device stopped it from
+        # reformatting the thing that boots the stick. Read it back instead.
+        listing = subprocess.run(["sfdisk", "-l", "-o", "Device,Start", str(disk)],
+                                 capture_output=True, text=True).stdout
+        part_no = None
+        for line in listing.splitlines():
+            fields = line.split()
+            if len(fields) == 2 and fields[1].isdigit() and int(fields[1]) == start:
+                m = re.search(r"(\d+)$", fields[0])
+                if m:
+                    part_no = int(m.group(1))
+        if part_no is None:
+            raise SystemExit(f"could not find the partition starting at sector {start}:\n{listing}")
+        part = f"/dev/sda{part_no}"
+        print(f"   stick: ISO + a {DISK_MB} MiB partition at sector {start} -> {part}")
+        return part, part_no
+
+    if not via_installer:
+        part, part_no = find_part()
 
     console = "console=ttyS0,115200"
     persist = ("persistence persistence-encryption=luks "
@@ -235,11 +264,28 @@ def main():
 
     # ---- boot 1: create the volume -----------------------------------------
     print("\n== boot 1: create the encrypted volume ==")
-    setup = (f"printf %s {PASSPHRASE} > /run/pp; "
-             "/usr/libexec/grt/persistence-setup --batch --yes "
-             f"--passphrase-file /run/pp {part} > /dev/ttyS0 2>&1; "
-             "echo GRT-TEST-DONE rc=$? > /dev/ttyS0")
-    ok, text = boot(work, disk, f"{append_base} {console} {run_cmd(setup)}", "setup")
+    payload = None
+    if via_installer:
+        # The installer's own way: --persistence finds the stick it booted
+        # from and the free space, as the window's page does.
+        if injected:
+            pdir = work / "payload"
+            pdir.mkdir()
+            shutil.copy(injected, pdir / "installer")
+            os.chmod(pdir / "installer", 0o755)
+            payload = work / "payload.tar"
+            sh(["tar", "-C", str(pdir), "-cf", str(payload), "installer"])
+            print(f"   injecting the installer from {injected}")
+        setup = (f"printf %s {PASSPHRASE} > /run/pp; I=/usr/bin/grt-software; "
+                 "if [ -b /dev/vda ]; then mkdir -p /tmp/p && tar -C /tmp/p -xf /dev/vda installer && I=/tmp/p/installer; fi; "
+                 "$I --persistence --passphrase-file /run/pp --execute > /dev/ttyS0 2>&1; "
+                 "echo GRT-TEST-DONE rc=$? > /dev/ttyS0")
+    else:
+        setup = (f"printf %s {PASSPHRASE} > /run/pp; "
+                 "/usr/libexec/grt/persistence-setup --batch --yes "
+                 f"--passphrase-file /run/pp {part} > /dev/ttyS0 2>&1; "
+                 "echo GRT-TEST-DONE rc=$? > /dev/ttyS0")
+    ok, text = boot(work, disk, f"{append_base} {console} {run_cmd(setup)}", "setup", payload=payload)
     (out / "persistence-boot1.log").write_text(text)
     created = "rc=0" in text
     print("   volume created" if created else "   FAILED to create the volume")
@@ -247,6 +293,11 @@ def main():
     if not created:
         print(text[-1500:])
         raise SystemExit(1)
+    if via_installer:
+        # Read back what the installer did to the stick, from outside it.
+        part, part_no = find_part()
+        print(f"   the installer added {part} at sector {start}, the first free mebibyte after the image")
+        results.append(("the installer put the partition right after the image", True))
 
     # ---- boot 2: write markers ---------------------------------------------
     print("\n== boot 2: boot with persistence and write markers ==")

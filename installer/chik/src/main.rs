@@ -79,6 +79,7 @@ fn main() -> std::process::ExitCode {
         ..Default::default()
     };
     let mut install_to = false;
+    let mut persistence = false;
     // The network and software flags first: --dns, --vpn-import, --install.
     let mut rest: Vec<String> = std::env::args().skip(1).collect();
     let mut network = match cli::Request::take(&mut rest) {
@@ -95,6 +96,7 @@ fn main() -> std::process::ExitCode {
                 install_to = true;
                 unattended.disk = args.next().unwrap_or_default();
             }
+            "--persistence" => persistence = true,
             "--user" => unattended.user = args.next().unwrap_or_default(),
             "--hostname" => unattended.hostname = args.next().unwrap_or_default(),
             "--password-file" => unattended.password_file = args.next().map(Into::into),
@@ -117,10 +119,19 @@ fn main() -> std::process::ExitCode {
                 println!("       grt-software [--dns quad9|mullvad|cloudflare|vpn|network|custom [--dns-servers 'ADDR#NAME…']]");
                 println!("                    [--vpn-import FILE [--vpn-provider ID] [--kill-switch|--no-kill-switch] | --vpn-remove]");
                 println!("                    [--install ID[,ID…]] [--execute]");
+                println!("       grt-software --persistence --passphrase-file FILE [--execute]");
                 return std::process::ExitCode::SUCCESS;
             }
             other => path = other.to_string(),
         }
+    }
+
+    if persistence {
+        let ok = grt_installer_core::persistence::run_cli(
+            unattended.passphrase_file.as_deref(),
+            unattended.execute,
+        );
+        return if ok { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
     }
 
     if install_to {

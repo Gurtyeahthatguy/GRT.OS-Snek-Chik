@@ -21,7 +21,7 @@ use grt_installer_core::install::{self, Credentials, Outcome};
 use grt_installer_core::manifest::{Entry, Manifest, State};
 use grt_installer_core::network::{self, Choices, VpnChoice};
 use grt_installer_core::target::{self, Layout};
-use grt_installer_core::{record, vpn};
+use grt_installer_core::{persistence, record, vpn};
 use std::path::PathBuf;
 use gtk::glib;
 use gtk::prelude::*;
@@ -88,6 +88,10 @@ struct Setup {
     password: String,
     password_again: String,
     chosen: BTreeSet<String>,
+    /// Make an encrypted persistence volume on the stick, with this passphrase.
+    persist: bool,
+    persist_pass: String,
+    persist_pass_again: String,
 }
 
 impl Setup {
@@ -123,16 +127,28 @@ impl Setup {
             password: String::new(),
             password_again: String::new(),
             chosen: BTreeSet::new(),
+            persist: false,
+            persist_pass: String::new(),
+            persist_pass_again: String::new(),
         }
     }
 
-    /// The choices as the network plan wants them, or why they cannot be made:
-    /// a provider picked with no file, or a file that is not a usable one.
-    /// What the pages still lack for an installation to a disk, or None. The
-    /// core checks the names again; the two copies of each secret only the
-    /// window has, and a passphrase typed differently twice must stop the
-    /// installation, not pick one of the two.
+    /// What the pages still lack, or None. The core checks the names again;
+    /// the two copies of each secret only the window has, and a passphrase
+    /// typed differently twice must stop the installation, not pick one of
+    /// the two.
     fn missing(&self) -> Option<&'static str> {
+        if self.persist {
+            if self.disk.is_some() {
+                return Some("persistence and an installation to disk exclude each other: an installed system keeps everything already (the persistence page)");
+            }
+            if self.persist_pass.is_empty() {
+                return Some("persistence needs a passphrase (the persistence page)");
+            }
+            if self.persist_pass != self.persist_pass_again {
+                return Some("the two persistence passphrases are not the same (the persistence page)");
+            }
+        }
         self.disk?;
         if self.encrypt && self.passphrase.is_empty() {
             return Some("the disk needs a passphrase (the disk page)");
@@ -155,6 +171,8 @@ impl Setup {
         None
     }
 
+    /// The choices as the network plan wants them, or why they cannot be made:
+    /// a provider picked with no file, or a file that is not a usable one.
     fn choices(&self, profile: Profile, manifest: &Manifest) -> Result<Choices, String> {
         let vpn = match &self.vpn {
             VpnPick::Keep => VpnChoice::Keep,
@@ -212,6 +230,9 @@ pub struct Wizard {
     /// command line is derived from.
     live_cmdline: String,
     disks: Vec<Disk>,
+    /// The stick the live system started from, or why persistence cannot be
+    /// offered. Looked at once, when the window opens.
+    stick: Result<persistence::Stick, persistence::Unavailable>,
 }
 
 impl Wizard {
@@ -228,6 +249,7 @@ impl Wizard {
             manifest,
             live_cmdline,
             disks,
+            stick: persistence::probe(),
         }
     }
 
@@ -376,6 +398,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     stack.add_named(&gpu_page(&w), Some("gpu"));
     stack.add_named(&target_page(&w, setup.clone()), Some("target"));
     stack.add_named(&account_page(setup.clone()), Some("account"));
+    stack.add_named(&persistence_page(&w, setup.clone()), Some("persistence"));
     stack.add_named(&summary_page(&w, setup.clone(), &stack), Some("summary"));
     let back = gtk::Button::with_label("Back");
     let next = gtk::Button::with_label("Next");
@@ -395,9 +418,9 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     nav.append(&next);
 
     let order: Vec<&'static str> = if w.branding.profile == "chik" {
-        vec!["welcome", "threat", "software", "dns", "vpn", "gpu", "target", "account", "summary", "run"]
+        vec!["welcome", "threat", "software", "dns", "vpn", "gpu", "target", "account", "persistence", "summary", "run"]
     } else {
-        vec!["welcome", "software", "dns", "vpn", "gpu", "target", "account", "summary", "run"]
+        vec!["welcome", "software", "dns", "vpn", "gpu", "target", "account", "persistence", "summary", "run"]
     };
     let move_by = {
         let stack = stack.clone();
@@ -1195,6 +1218,102 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
     p
 }
 
+/// Encrypted persistence on the stick the live system started from. It used to
+/// be a command and a partitioning tool; this finds the stick and the free
+/// space after the image, and the core does the rest.
+fn persistence_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
+    let p = page();
+    p.append(&heading("Keep your files on this stick"));
+    p.append(&body(
+        "The live system forgets everything when it is switched off. Persistence \
+         keeps your home folder (documents, settings, the programs you chose) in \
+         an encrypted volume on the USB stick the system started from. Only the \
+         home: the system itself is rebuilt from the image at every start, so \
+         nothing that got in can stay.",
+    ));
+    let cost = body(&format!(
+        "What it costs: the stick now carries evidence that the sessions \
+         happened, and the passphrase is all that stands between someone holding \
+         it and everything on it.{}",
+        if w.branding.profile == "chik" {
+            " On GRT Chik OS this is the largest single reduction in what the system promises."
+        } else {
+            ""
+        }
+    ));
+    cost.add_css_class("grt-warn");
+    p.append(&cost);
+
+    let stick = match &w.stick {
+        Err(why) => {
+            p.append(&body(&format!("Not available here: {why}.")));
+            return p;
+        }
+        Ok(s) => s,
+    };
+    if let Some(part) = &stick.existing {
+        p.append(&body(&format!(
+            "This stick already has a persistence volume, {part}. To use it, choose \
+             \"Start with encrypted persistence\" at the boot menu."
+        )));
+        return p;
+    }
+
+    let make = gtk::CheckButton::with_label(&format!(
+        "Create encrypted persistence: {}",
+        persistence::describe(stick)
+    ));
+    p.append(&make);
+    let pass = gtk::PasswordEntry::builder()
+        .show_peek_icon(true)
+        .placeholder_text("Passphrase")
+        .sensitive(false)
+        .build();
+    let again = gtk::PasswordEntry::builder()
+        .show_peek_icon(true)
+        .placeholder_text("Passphrase again")
+        .sensitive(false)
+        .build();
+    p.append(&pass);
+    p.append(&again);
+    let mismatch = body("The two passphrases are not the same.");
+    mismatch.add_css_class("grt-warn");
+    mismatch.set_visible(false);
+    p.append(&mismatch);
+    p.append(&body(
+        "Nothing on the stick is touched until the last page. The new partition \
+         goes in the free space after the image; the image itself is left alone. \
+         To use the volume, choose \"Start with encrypted persistence\" at the boot \
+         menu: the default entry ignores it, so a normal start still leaves no \
+         trace. Not together with an installation to disk, which keeps \
+         everything already.",
+    ));
+
+    {
+        let s = setup.clone();
+        let (pass, again) = (pass.clone(), again.clone());
+        make.connect_toggled(move |c| {
+            s.borrow_mut().persist = c.is_active();
+            pass.set_sensitive(c.is_active());
+            again.set_sensitive(c.is_active());
+        });
+    }
+    let update = {
+        let s = setup.clone();
+        let (a, b, m) = (pass.clone(), again.clone(), mismatch.clone());
+        move || {
+            let mut st = s.borrow_mut();
+            st.persist_pass = a.text().to_string();
+            st.persist_pass_again = b.text().to_string();
+            m.set_visible(!st.persist_pass_again.is_empty() && st.persist_pass != st.persist_pass_again);
+        }
+    };
+    let u1 = update.clone();
+    pass.connect_changed(move |_| u1());
+    again.connect_changed(move |_| update());
+    p
+}
+
 /// Everything that will happen, with the commands, before anything happens.
 fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gtk::Box {
     let p = page();
@@ -1233,6 +1352,7 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
         let view = view.clone();
         let blocker = blocker.clone();
         let disks = w.disks.clone();
+        let stick = w.stick.clone();
         let manifest_text = w.manifest.clone();
         let profile = w.branding.profile;
         let cmdline = w.live_cmdline.clone();
@@ -1277,6 +1397,19 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
             }
 
             text.push('\n');
+            if s.persist {
+                text.push_str("Persistence:\n");
+                match &stick {
+                    Ok(st) => {
+                        text.push_str(&format!("    {}\n", persistence::describe(st)));
+                        for l in persistence::plan(st) {
+                            text.push_str(&format!("    {l}\n"));
+                        }
+                    }
+                    Err(why) => text.push_str(&format!("    cannot be made: {why}\n")),
+                }
+                text.push('\n');
+            }
             match s.disk.and_then(|i| disks.get(i)) {
                 None => text.push_str("No disk chosen: the system stays live and nothing is written to any disk.\n"),
                 Some(d) => {
@@ -1422,10 +1555,11 @@ fn run_page(
             // or stopped half way, the next thing to do is not on this page.
             Mode::Execute => append_and_draw(
                 &log,
-                match (finished, s.disk.is_some()) {
-                    (true, true) => "— finished. Shut down, remove the installation medium, and start the computer from the disk. —",
-                    (true, false) => "— finished. The choices apply to this session; no disk was written. —",
-                    (false, _) => "— stopped. The reason is above. Close this window; nothing after the failed step was run. —",
+                match (finished, s.disk.is_some(), s.persist) {
+                    (true, true, _) => "— finished. Shut down, remove the installation medium, and start the computer from the disk. —",
+                    (true, false, true) => "— finished. To use persistence, restart and choose \"Start with encrypted persistence\" at the boot menu. —",
+                    (true, false, false) => "— finished. The choices apply to this session; no disk was written. —",
+                    (false, _, _) => "— stopped. The reason is above. Close this window; nothing after the failed step was run. —",
                 },
             ),
         }
@@ -1553,6 +1687,18 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
                     Err(e) => append_and_draw(log, &format!("note       the programs will not come back after a reboot: {e}")),
                 }
             }
+        }
+    }
+
+    if s.persist {
+        append_and_draw(log, "— persistence —");
+        let Ok(stick) = &w.stick else {
+            append_and_draw(log, "refused: persistence cannot be made on this system");
+            return false;
+        };
+        if !persistence::create(stick, &s.persist_pass, mode, |l| append_and_draw(log, l)) {
+            append_and_draw(log, "stopped here: nothing after this was run");
+            return false;
         }
     }
 
