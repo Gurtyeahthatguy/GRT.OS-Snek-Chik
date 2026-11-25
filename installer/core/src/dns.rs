@@ -243,11 +243,16 @@ pub fn networkmanager_conf(r: &Resolver) -> String {
     match r.protection() {
         Protection::Tls => {
             writeln!(o, "# The resolver is fixed in resolved; the network's servers are not used.").unwrap();
+            writeln!(o, "# dns=none alone only keeps them out of resolv.conf: NetworkManager still").unwrap();
+            writeln!(o, "# hands them to resolved unless systemd-resolved=false says otherwise.").unwrap();
             writeln!(o, "dns=none").unwrap();
+            writeln!(o, "systemd-resolved=false").unwrap();
         }
         _ => {
-            writeln!(o, "# Each connection's own servers, handed to systemd-resolved.").unwrap();
+            writeln!(o, "# Each connection's own servers, handed to systemd-resolved. Said in so").unwrap();
+            writeln!(o, "# many words: Chik's base configuration turns the handing over off.").unwrap();
             writeln!(o, "dns=systemd-resolved").unwrap();
+            writeln!(o, "systemd-resolved=true").unwrap();
         }
     }
     o
@@ -347,8 +352,10 @@ mod tests {
         assert!(c.contains("9.9.9.9#dns.quad9.net"), "the certificate name travels with the address");
         assert!(c.contains("[2620:fe::fe]#dns.quad9.net"), "IPv6 in brackets, as resolved wants it");
         assert!(c.contains("Domains=~."), "every name, not only the ones no link claims");
-        assert_eq!(networkmanager_conf(&Resolver::Quad9).contains("dns=none"), true,
-                   "the network's servers must not reach resolved");
+        let nm = networkmanager_conf(&Resolver::Quad9);
+        assert!(nm.contains("dns=none"), "the network's servers must not reach resolv.conf");
+        assert!(nm.contains("systemd-resolved=false"),
+                "nor resolved: dns=none alone still hands them over, measured on beta 5");
     }
 
     #[test]
@@ -370,6 +377,8 @@ mod tests {
         }
         assert!(resolved_conf(&Resolver::Vpn).is_none());
         assert!(networkmanager_conf(&Resolver::Vpn).contains("dns=systemd-resolved"));
+        assert!(networkmanager_conf(&Resolver::Vpn).contains("systemd-resolved=true"),
+                "Chik's base file says false; the tunnel's resolver needs it on");
     }
 
     #[test]

@@ -19,6 +19,12 @@ use crate::vpn::{self, Tunnel};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Clears what systemd-resolved learned from each link, the loopback aside.
+/// After NetworkManager stops handing over the network's servers, the ones it
+/// handed over earlier are still there, and survive resolved's restart.
+pub const REVERT_LINKS: &str =
+    "for n in $(ls /sys/class/net); do [ \"$n\" = lo ] || resolvectl revert \"$n\" 2>/dev/null; done; true";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VpnChoice {
     /// Whatever is configured stays as it is — including nothing.
@@ -149,11 +155,18 @@ pub fn plan(c: &Choices) -> Plan {
     // in place before either is asked to use them, and the kill switch before
     // the tunnel, or there is a moment with neither.
     p.commands.push("nft -f /etc/nftables.conf".into());
-    if c.dns.is_some() {
+    if let Some(dns) = &c.dns {
         p.commands.push("systemctl restart systemd-resolved".into());
         // A reload, not a restart: a restart drops every connection, the
         // live session's included.
         p.commands.push("nmcli general reload".into());
+        // NetworkManager stops handing resolved the network's servers, but
+        // the ones it handed over already stay, and resolved keeps them
+        // across its own restart. Each link is cleared once NetworkManager
+        // has let go. Not for the tunnel: its resolver arrives that way.
+        if dns.protection() == dns::Protection::Tls {
+            p.commands.push(REVERT_LINKS.into());
+        }
     }
     if bring_up {
         // Not fatal: with no network yet, the connection comes up by itself
@@ -347,6 +360,17 @@ mod tests {
             assert!(!writes(&p, name) && !removes(&p, name), "{name} was touched");
         }
         assert!(!p.commands.iter().any(|c| c.contains("systemd-resolved")));
+    }
+
+    #[test]
+    fn an_encrypted_resolver_clears_what_the_links_taught_resolved() {
+        let p = plan(&choices(Profile::Chik, VpnChoice::Keep));
+        let at = |s: &str| p.commands.iter().position(|c| c.starts_with(s)).unwrap();
+        assert!(at("nmcli general reload") < at(REVERT_LINKS), "only after NetworkManager has let go");
+        let mut c = choices(Profile::Chik, VpnChoice::Keep);
+        c.dns = Some(Resolver::Vpn);
+        assert!(!plan(&c).commands.iter().any(|x| x == REVERT_LINKS),
+                "the tunnel's resolver arrives through the link");
     }
 
     #[test]

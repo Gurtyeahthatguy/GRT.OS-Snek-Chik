@@ -159,7 +159,16 @@ mark() { timeout 5 bash -c "exec 3<>/dev/tcp/192.0.2.$1/443" 2>/dev/null; true; 
 
 # ---------------- dns, before anything is chosen ----------------------------
 mark 1
+dns_refused() { nft list counter inet grt dns-refused | awk '/packets/ {print $2}'; }
+# How long the lookup takes, and what the firewall refused meanwhile. On Chik
+# resolved must not even try: no server is known to it, so the lookup fails at
+# once and nothing is refused. Beta 5 took 40 seconds and 43 refusals,
+# because NetworkManager still handed resolved the network's resolver.
+r0=$(dns_refused); t0=$(date +%s%N)
 getent hosts deb.debian.org >/dev/null && say "GRT-DNS-BEFORE resolves" || say "GRT-DNS-BEFORE nothing"
+say "GRT-DNS-BEFORE-MS $(( ($(date +%s%N) - t0) / 1000000 ))"
+sleep 1
+say "GRT-DNS-BEFORE-REFUSED $(( $(dns_refused) - r0 ))"
 # One query from the live user, counted. Not by the log: it is rate limited
 # (10 a minute, burst 5), and on Chik systemd-resolved's own refused retries to
 # the network's resolver, dozens per lookup, spend it, which is why it was once
@@ -171,7 +180,6 @@ getent hosts deb.debian.org >/dev/null && say "GRT-DNS-BEFORE resolves" || say "
 user_counter() { nft add rule inet grt output meta skuid grt meta l4proto { tcp, udp } th dport { 53, 853 } counter comment \"grt-test-user-dns\"; }
 user_counter
 user_dns() { nft list chain inet grt output | awk '/grt-test-user-dns/ { for (i = 1; i <= NF; i++) if ($i == "packets") print $(i + 1) }'; }
-dns_refused() { nft list counter inet grt dns-refused | awk '/packets/ {print $2}'; }
 dmesg -C
 u0=$(user_dns); c0=$(dns_refused)
 as_grt 'bash -c "exec 3<>/dev/udp/10.0.2.3/53; printf GRT >&3"' 2>/dev/null
@@ -489,6 +497,10 @@ def main():
     before = field("GRT-DNS-BEFORE")
     if profile == "chik":
         check(before == "nothing", "Chik resolves nothing before a resolver is chosen", before)
+        ms, refused = field("GRT-DNS-BEFORE-MS"), field("GRT-DNS-BEFORE-REFUSED")
+        check(refused == "0" and ms is not None and int(ms) < 2000,
+              "and fails at once, with nothing for the firewall to refuse: resolved knows no server",
+              f"{ms} ms, {refused} packets refused")
     else:
         check(before == "resolves", "Snek resolves through the network's resolver", before)
     check(field("GRT-ROGUE-53") not in (None, "0"),
