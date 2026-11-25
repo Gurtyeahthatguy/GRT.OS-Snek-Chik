@@ -80,6 +80,84 @@ pub fn remember_selection(entries: &[&Entry]) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Where the network choice is kept for the next boot: in /home, which is what
+/// encrypted persistence keeps, and root's alone, because it holds a VPN key
+/// and because what it says decides the firewall at boot.
+pub const NETWORK_DIR: &str = "/home/.grt";
+pub const NETWORK_FILE: &str = "/home/.grt/network";
+pub const NETWORK_VPN: &str = "/home/.grt/vpn.conf";
+
+/// The network choice as a record: which resolver, which VPN provider and its
+/// file, the kill switch, VirusTotal. Only the choice: at boot
+/// grt-restore-network hands it back to this program, which writes every rule
+/// and setting again from the code on the image. A copy of the files
+/// themselves would let whatever wrote them once outlive the reboot, and the
+/// point of rebuilding the system from the image is that nothing does.
+pub fn network_record(now: &network::Current, manifest: &Manifest, profile: Profile) -> String {
+    let mut o = String::from(
+        "# Written by the GRT installer: the network choice, brought back at boot by\n\
+         # grt-restore-network when encrypted persistence is on. Choices only; the\n\
+         # files are written again from the image.\n",
+    );
+    if let Some(d) = &now.dns {
+        o.push_str(&format!("dns={}\n", d.id()));
+        if let crate::dns::Resolver::Custom { .. } = d {
+            let servers: Vec<String> = d
+                .servers()
+                .iter()
+                .map(|(ip, name)| match ip {
+                    std::net::IpAddr::V4(v4) => format!("{v4}#{name}"),
+                    std::net::IpAddr::V6(v6) => format!("[{v6}]#{name}"),
+                })
+                .collect();
+            o.push_str(&format!("dns_servers={}\n", servers.join(" ")));
+        }
+    }
+    if let Some(name) = &now.vpn_provider {
+        if let Some(e) = manifest.vpn_for_profile(profile.name()).find(|e| &e.name == name) {
+            o.push_str(&format!("vpn_provider={}\n", e.id));
+            o.push_str(&format!("kill_switch={}\n", if now.kill_switch { "yes" } else { "no" }));
+        }
+    }
+    o.push_str(&format!("virustotal={}\n", if now.virustotal { "yes" } else { "no" }));
+    o
+}
+
+/// Writes the record from the machine as it now is, and the VPN's file beside
+/// it when one was just imported. With no VPN any more, the old file goes.
+pub fn remember_network(profile: Profile, manifest: &Manifest, vpn_file: Option<&std::path::Path>) -> Result<PathBuf, String> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let now = network::current(profile);
+    let dir = std::path::Path::new(NETWORK_DIR);
+    std::fs::create_dir_all(dir).map_err(|e| format!("{NETWORK_DIR}: {e}"))?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("{NETWORK_DIR}: {e}"))?;
+    let write = |path: &str, bytes: &[u8]| -> Result<(), String> {
+        let tmp = format!("{path}.new");
+        let _ = std::fs::remove_file(&tmp);
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp)
+            .map_err(|e| format!("{tmp}: {e}"))?;
+        std::io::Write::write_all(&mut f, bytes).map_err(|e| format!("{tmp}: {e}"))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("{path}: {e}"))
+    };
+    if now.vpn_provider.is_none() {
+        let _ = std::fs::remove_file(NETWORK_VPN);
+    } else if let Some(f) = vpn_file {
+        // The boot's own run imports from this very path; copying a file
+        // onto itself through a temporary would be harmless, but pointless.
+        if f != std::path::Path::new(NETWORK_VPN) {
+            let bytes = std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?;
+            write(NETWORK_VPN, &bytes)?;
+        }
+    }
+    write(NETWORK_FILE, network_record(&now, manifest, profile).as_bytes())?;
+    Ok(PathBuf::from(NETWORK_FILE))
+}
+
 pub fn write_answer_file(text: &str) -> Result<(), String> {
     std::fs::create_dir_all("/etc/grt-os").map_err(|e| format!("/etc/grt-os: {e}"))?;
     std::fs::write(ANSWER_FILE, text).map_err(|e| format!("{ANSWER_FILE}: {e}"))
@@ -115,5 +193,46 @@ pub fn answers_now(os_name: &str, profile: Profile, manifest: &Manifest) -> Answ
         persistence: false,
         software: installed.iter().map(|e| e.id.clone()).collect(),
         secrets,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dns::Resolver;
+
+    fn manifest() -> Manifest {
+        Manifest::from_str(include_str!("../../manifests/software.yaml")).expect("the shipped manifest")
+    }
+
+    #[test]
+    fn the_network_record_holds_the_choice_by_id_and_nothing_else() {
+        let now = network::Current {
+            dns: Some(Resolver::Quad9),
+            vpn_provider: Some("Mullvad VPN".into()),
+            kill_switch: true,
+            virustotal: false,
+        };
+        let r = network_record(&now, &manifest(), Profile::Chik);
+        assert!(r.contains("\ndns=quad9\n"), "{r}");
+        assert!(r.contains("\nvpn_provider=mullvad\n"), "by id, as --vpn-provider wants it: {r}");
+        assert!(r.contains("\nkill_switch=yes\n"));
+        assert!(r.contains("\nvirustotal=no\n"));
+        assert!(!r.contains("PrivateKey"), "the key stays in its own file");
+    }
+
+    #[test]
+    fn a_custom_resolver_keeps_its_servers_and_no_vpn_writes_no_vpn() {
+        let now = network::Current {
+            dns: Some(Resolver::custom("9.9.9.9#dns.quad9.net [2620:fe::fe]#dns.quad9.net").unwrap()),
+            vpn_provider: None,
+            kill_switch: false,
+            virustotal: true,
+        };
+        let r = network_record(&now, &manifest(), Profile::Snek);
+        assert!(r.contains("dns=custom\n"));
+        assert!(r.contains("dns_servers=9.9.9.9#dns.quad9.net [2620:fe::fe]#dns.quad9.net\n"), "{r}");
+        assert!(!r.contains("vpn_provider"));
+        assert!(r.contains("virustotal=yes"));
     }
 }

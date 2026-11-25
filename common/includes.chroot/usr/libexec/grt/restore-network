@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Makes the network choice of the last session again: the resolver, the VPN,
+# the kill switch, VirusTotal.
+#
+# Encrypted persistence keeps /home and nothing else, so the files the
+# installer wrote under /etc are gone at every boot, on purpose. What it keeps
+# is the choice, in /home/.grt/network, and this hands it back to the
+# installer, which writes every rule and setting again from the code on the
+# image. Nothing from the record reaches /etc except through the installer's
+# own checks: values are passed as separate arguments, never through a shell.
+set -eu
+
+DIR=/home/.grt
+REC=$DIR/network
+VPN=$DIR/vpn.conf
+
+[ -f "$REC" ] || exit 0
+
+# Root's, and only root's. A record someone else could write would let them
+# choose this machine's resolver and VPN for it.
+own() { stat -c '%u %a' "$1"; }
+[ "$(own "$DIR")" = "0 700" ] || { echo "restore-network: $DIR is not root's alone ($(own "$DIR")); not used" >&2; exit 1; }
+[ "$(own "$REC")" = "0 600" ] || { echo "restore-network: $REC is not root's alone ($(own "$REC")); not used" >&2; exit 1; }
+
+get() { sed -n "s/^$1=//p" "$REC" | head -n 1; }
+
+set -- --execute
+dns=$(get dns)
+[ -n "$dns" ] && set -- "$@" --dns "$dns"
+servers=$(get dns_servers)
+[ -n "$servers" ] && set -- "$@" --dns-servers "$servers"
+provider=$(get vpn_provider)
+if [ -n "$provider" ]; then
+	if [ -f "$VPN" ] && [ "$(own "$VPN")" = "0 600" ]; then
+		set -- "$@" --vpn-import "$VPN" --vpn-provider "$provider"
+		[ "$(get kill_switch)" = no ] && set -- "$@" --no-kill-switch || set -- "$@" --kill-switch
+	else
+		echo "restore-network: the record names a VPN but $VPN is missing or not root's; the VPN is not restored" >&2
+	fi
+fi
+case "$(get virustotal)" in
+	yes) set -- "$@" --virustotal ;;
+	no)  set -- "$@" --no-virustotal ;;
+esac
+
+echo "restore-network: grt-software $*"
+exec /usr/bin/grt-software "$@"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Make the DNS and VPN chosen before the last reboot again
+# After the programs: both use apt, and the VPN's tools may be among them.
+# After NetworkManager, resolved and the firewall: the installer reloads and
+# restarts them, and imports the VPN through NetworkManager.
+After=local-fs.target grt-restore-software.service NetworkManager.service systemd-resolved.service nftables.service
+Wants=NetworkManager.service
+Before=display-manager.service
+ConditionPathExists=/home/.grt/network
+# Live only: an installed system keeps /etc, and the choice with it.
+ConditionKernelCommandLine=boot=live
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300
+ExecStart=/usr/libexec/grt/restore-network
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=Keep ClamAV's signatures across reboots with encrypted persistence
+# Put back after the programs are reinstalled (ClamAV among them) and before
+# freshclam looks at what it has; taken away at shutdown, while /home is
+# still mounted.
+After=local-fs.target grt-restore-software.service
+Before=clamav-freshclam.service clamav-freshclam-once.service clamav-daemon.service
+ConditionKernelCommandLine=boot=live
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/grt/clamav-signatures restore
+ExecStop=/usr/libexec/grt/clamav-signatures save
+
+[Install]
+WantedBy=multi-user.target

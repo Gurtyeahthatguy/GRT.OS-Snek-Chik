@@ -1640,6 +1640,13 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
                     }
                 }
             }
+            // For encrypted persistence: the choice, so the next boot can
+            // make it again from the image.
+            let file = matches!(s.vpn, VpnPick::Provider(_)).then_some(s.vpn_file.as_deref()).flatten();
+            match record::remember_network(fw_profile(profile), manifest, file) {
+                Ok(p) => append_and_draw(log, &format!("ok         remembered the network choice in {}", p.display())),
+                Err(e) => append_and_draw(log, &format!("note       the network choice will not come back after a reboot: {e}")),
+            }
         }
     }
 

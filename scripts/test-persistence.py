@@ -313,6 +313,17 @@ def main():
             # is what the volume persists anyway.
             "echo persisted > /home/grt-home-marker 2>/dev/ttyS0; "
             "echo ephemeral > /etc/grt-etc-marker 2>/dev/ttyS0; "
+            # A resolver chosen through the installer, as a person would: the
+            # files it writes are in /etc and go at the reboot; the choice is
+            # recorded in /home/.grt and must come back.
+            "systemctl start NetworkManager systemd-resolved nftables >/dev/null 2>&1; "
+            "/usr/bin/grt-software --dns quad9 --execute > /dev/ttyS0 2>&1; "
+            "echo GRT-NET-RECORD $(stat -c %u:%a /home/.grt/network 2>/dev/null || echo missing) "
+            "$(sed -n s/^dns=//p /home/.grt/network 2>/dev/null) > /dev/ttyS0; "
+            # A signature file where freshclam leaves them; the unit that
+            # keeps them saves at shutdown, which is the next thing to happen.
+            "mkdir -p /var/lib/clamav && echo grt-test > /var/lib/clamav/grt-test.cvd; "
+            "systemctl start grt-clamav-signatures.service; "
             "echo GRT-TEST-DONE > /dev/ttyS0")
     ok, text = boot(work, disk,
                     f"{append_base} {persist} {console} {run_cmd(mark)}",
@@ -335,6 +346,15 @@ def main():
              "else echo HOME=lost > /dev/ttyS0; fi; "
              "if [ -f /etc/grt-etc-marker ]; then echo ETC=kept > /dev/ttyS0; "
              "else echo ETC=gone > /dev/ttyS0; fi; "
+             # The resolver file is gone with the rest of /etc; a normal boot
+             # starts grt-restore-network, which writes it again.
+             "echo GRT-DNS-FILE-AT-START $(test -f /etc/systemd/resolved.conf.d/50-grt-dns.conf && echo present || echo absent) > /dev/ttyS0; "
+             "echo GRT-CVD-KEPT $(test -f /home/.grt/clamav/grt-test.cvd && echo yes || echo no) > /dev/ttyS0; "
+             "mkdir -p /var/lib/clamav; "
+             "systemctl start multi-user.target >/dev/null 2>&1; "
+             "echo GRT-CVD-BACK $(test -f /var/lib/clamav/grt-test.cvd && echo yes || echo no) > /dev/ttyS0; "
+             "echo GRT-RESTORE-NET $(systemctl is-active grt-restore-network.service) > /dev/ttyS0; "
+             "echo GRT-DNS-RESTORED $(sed -n s/^DNS=//p /etc/systemd/resolved.conf.d/50-grt-dns.conf 2>/dev/null) > /dev/ttyS0; "
              "echo GRT-TEST-DONE > /dev/ttyS0")
     ok, text = boot(work, disk,
                     f"{append_base} {persist} {console} {run_cmd(check)}",
@@ -345,6 +365,20 @@ def main():
     etc_gone = "ETC=gone" in text
     results.append(("the home survives a reboot", home_kept))
     results.append(("system files do not persist", etc_gone))
+    rec = re.search(r"GRT-NET-RECORD (\S+) (\S*)", (out / "persistence-boot2.log").read_text(errors="replace"))
+    results.append((f"the network choice was recorded, root's alone: {rec.group(1) + ' ' + rec.group(2) if rec else 'no line'}",
+                    bool(rec and rec.group(1) == "0:600" and rec.group(2) == "quad9")))
+    kept = re.search(r"GRT-CVD-KEPT (\S+)", text)
+    back = re.search(r"GRT-CVD-BACK (\S+)", text)
+    results.append(("ClamAV's signatures were kept at shutdown", bool(kept and kept.group(1) == "yes")))
+    results.append(("and put back at the next boot", bool(back and back.group(1) == "yes")))
+    at_start = re.search(r"GRT-DNS-FILE-AT-START (\S+)", text)
+    restored = re.search(r"GRT-DNS-RESTORED (\S*)", text)
+    service = re.search(r"GRT-RESTORE-NET (\S+)", text)
+    results.append(("the resolver's file did not survive in /etc", bool(at_start and at_start.group(1) == "absent")))
+    results.append((f"and a normal boot wrote it again from the record: {service.group(1) if service else '?'}, "
+                    f"DNS={restored.group(1) if restored else '?'}",
+                    bool(restored and restored.group(1).startswith("9.9.9.9#dns.quad9.net"))))
 
     print()
     failed = 0

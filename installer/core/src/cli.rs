@@ -32,6 +32,7 @@ pub struct Request {
     pub vpn_provider: Option<String>,
     pub kill_switch: Option<bool>,
     pub vpn_remove: bool,
+    pub virustotal: Option<bool>,
     pub install: Vec<String>,
     pub execute: bool,
 }
@@ -40,7 +41,8 @@ impl Request {
     /// Whether any of these flags was given, which is what decides that the
     /// program runs this and not a window.
     pub fn any(&self) -> bool {
-        self.dns.is_some() || self.vpn_import.is_some() || self.vpn_remove || !self.install.is_empty()
+        self.dns.is_some() || self.vpn_import.is_some() || self.vpn_remove || self.virustotal.is_some()
+            || !self.install.is_empty()
     }
 
     /// Takes the flags this module knows from the argument list, leaving the
@@ -59,6 +61,8 @@ impl Request {
                 "--kill-switch" => r.kill_switch = Some(true),
                 "--no-kill-switch" => r.kill_switch = Some(false),
                 "--vpn-remove" => r.vpn_remove = true,
+                "--virustotal" => r.virustotal = Some(true),
+                "--no-virustotal" => r.virustotal = Some(false),
                 "--install" => r.install.extend(
                     value("--install")?.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from),
                 ),
@@ -124,7 +128,7 @@ pub fn run(req: &Request, profile: Profile, os_name: &str, manifest: &Manifest) 
         println!("note: the kill switch cannot be turned off on this system; it stays on");
     }
 
-    let choices = Choices { profile, dns: dns.clone(), vpn: vpn_choice.clone(), virustotal: current.virustotal };
+    let choices = Choices { profile, dns: dns.clone(), vpn: vpn_choice.clone(), virustotal: req.virustotal.unwrap_or(current.virustotal) };
     let net = network::plan(&choices);
 
     // The programs: the ones asked for, and what the VPN needs to be checked.
@@ -184,6 +188,10 @@ pub fn run(req: &Request, profile: Profile, os_name: &str, manifest: &Manifest) 
     if !ok {
         println!("stopped here: nothing after this was run");
         return Ok(false);
+    }
+    match crate::record::remember_network(profile, manifest, req.vpn_import.as_deref()) {
+        Ok(p) => println!("ok         remembered the network choice in {}", p.display()),
+        Err(e) => println!("note       the network choice will not come back after a reboot: {e}"),
     }
     for o in execute::run(&actions, Mode::Execute) {
         let cmd = o.action.command();

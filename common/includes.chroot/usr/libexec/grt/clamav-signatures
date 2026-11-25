@@ -1,0 +1,49 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#   clamav-signatures restore|save
+#
+# Keeps ClamAV's signatures across reboots when encrypted persistence is on,
+# instead of downloading them again at every start: on Chik that download
+# waits for a resolver to be chosen, and until then the scanner has nothing.
+#
+# Only .cvd files. ClamAV checks each one's digital signature when it loads
+# it, so a file changed while it sat in /home is refused rather than used; the
+# .cld files freshclam builds from incremental updates carry no such
+# signature, and are left to be downloaded again.
+set -eu
+
+KEEP=/home/.grt/clamav
+DB=/var/lib/clamav
+
+case "${1:-}" in
+restore)
+	[ -d "$KEEP" ] && [ -d "$DB" ] || exit 0
+	[ "$(stat -c '%u %a' "$KEEP")" = "0 700" ] || { echo "clamav-signatures: $KEEP is not root's alone; not used" >&2; exit 0; }
+	for f in "$KEEP"/*.cvd; do
+		[ -f "$f" ] || continue
+		n=$(basename "$f")
+		# Never older than what is there already.
+		if [ ! -f "$DB/$n" ] || [ "$f" -nt "$DB/$n" ]; then
+			cp -p "$f" "$DB/$n"
+			chown clamav:clamav "$DB/$n" 2>/dev/null || true
+			echo "clamav-signatures: restored $n"
+		fi
+	done
+	;;
+save)
+	[ -d "$DB" ] || exit 0
+	set -- "$DB"/*.cvd
+	[ -f "$1" ] || exit 0
+	mkdir -p "$KEEP"
+	chown root:root "$KEEP"
+	chmod 0700 "$KEEP"
+	for f in "$@"; do
+		cp -p "$f" "$KEEP/"
+	done
+	echo "clamav-signatures: kept $# signature file(s)"
+	;;
+*)
+	echo "usage: clamav-signatures restore|save" >&2
+	exit 2
+	;;
+esac

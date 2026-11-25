@@ -6,10 +6,13 @@
 set -e
 
 systemctl enable grt-restore-software.service
+systemctl enable grt-restore-network.service
+systemctl enable grt-clamav-signatures.service
 
 # Fail rather than ship an image whose menu entry points at nothing.
 for f in /usr/bin/grt-software /usr/share/grt/installer/software.yaml \
-         /usr/libexec/grt/restore-software /usr/libexec/grt/software-firstrun
+         /usr/libexec/grt/restore-software /usr/libexec/grt/software-firstrun \
+         /usr/libexec/grt/restore-network /usr/libexec/grt/clamav-signatures
 do
 	[ -e "$f" ] || { echo "E: $f is missing from the image" >&2; exit 1; }
 done
