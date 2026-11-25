@@ -2,17 +2,29 @@
 
 Two Debian-based live distributions built from **one source tree** and **two build profiles**.
 
-Status: **both systems build and boot.** Chik passes its own self test 38/38 and
-Snek 33/33 on a running system — default-deny firewall in both directions, no listening
-services, kernel hardening applied, AppArmor enforcing 39 of 45 profiles with
-none in complain, amnesiac boot — with the Secure Boot chain intact from Debian's
-signed shim through to a running XFCE desktop. The profile delta is verified on
-booted images, not asserted: Snek runs with `unprivileged_userns_clone=1`,
-`ptrace_scope=1` and `mitigations=auto`; Chik with `0`, `2` and `mitigations=auto,nosmt`
-plus lockdown, module signature enforcement and the IOMMU parameters.
+Status: **0.1.0 in beta.** Both systems build, boot, install and are tested on every image
+by four scripts that boot it in a virtual machine:
 
-Not yet built: the installer (`installer/` holds its manifest and no code), the
-GRT `.deb` packages, branding, and reproducible CI. See [docs/ROADMAP.md](docs/ROADMAP.md).
+- **test-iso**: the boot menu and the self test on a running system (Chik 97 checks, Snek 90,
+  with every program installed): default-deny firewall in both directions, no listening
+  services, kernel hardening, AppArmor, amnesiac boot.
+- **test-install**: the installer writes the system to an empty disk (Chik encrypted with
+  LUKS2, Snek plain), and the disk then boots alone under UEFI with Secure Boot enforcing,
+  through Debian's signed shim, to a login with the account that was asked for.
+- **test-confinement**: the ten GRT programs installed from the medium and run in a desktop
+  session under their AppArmor profiles, in enforce mode, with every denial listed.
+- **test-catalog**: all seventeen programs install offline from the medium; DNS over TLS, the
+  VPN and its kill switch measured on the wire.
+
+Plus **test-persistence** (encrypted persistence made by the installer on the stick the system
+started from, across three boots) and a reproducibility check (two builds of one commit give
+the same image).
+
+What exists: the installer, one engine with a GTK 4 window and a command line, for programs,
+DNS, VPN, persistence and installation to disk; the GRT programs at 0.5.0 on the medium, each
+confined; the branding. Not yet: continuous integration and signed checksums, which wait for
+the public repository at 0.1.0; and the test on real hardware. See
+[docs/ROADMAP.md](docs/ROADMAP.md) and [docs/BETA-TESTING.md](docs/BETA-TESTING.md).
 
 | | **GRT Snek OS** | **GRT Chik OS** |
 |---|---|---|
@@ -49,6 +61,7 @@ in this project.**
 ```
 grt-os/
 ├── LICENSE                       MIT — see docs/LICENSING.md for scope
+├── SECURITY.md                   how to report a vulnerability, and how to check a download
 ├── build.sh                      ./build.sh snek | ./build.sh chik
 ├── common/                       everything both systems share
 │   ├── package-lists/            hand-curated base
@@ -82,7 +95,7 @@ grt-os/
 - [GRT Snek OS design](GRT%20Snek%20OS/DESIGN.md)
 - [GRT Chik OS design](GRT%20Chik%20OS/DESIGN.md)
 - [Shared architecture](docs/ARCHITECTURE.md)
-- [Beta testing](docs/BETA-TESTING.md) · [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Branding](docs/BRANDING.md) · [Licensing](docs/LICENSING.md)
+- [Security](SECURITY.md) · [Beta testing](docs/BETA-TESTING.md) · [Roadmap](docs/ROADMAP.md) · [Maintenance](docs/MAINTENANCE.md) · [Priorities](docs/PRIORITIES.md) · [Installer](docs/INSTALLER.md) · [GRT integration](docs/GRT-INTEGRATION.md) · [Branding](docs/BRANDING.md) · [Licensing](docs/LICENSING.md)
 
 ## Maintenance
 
