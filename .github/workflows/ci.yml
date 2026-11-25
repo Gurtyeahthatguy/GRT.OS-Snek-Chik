@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# Continuous integration: the checks that need no image and no virtual machine,
+# on every push and pull request. See scripts/ci.sh for what they are.
+#
+# Written before the public repository existed and not yet run on GitHub: the
+# first push is its first run. Building the images and booting them stays the
+# release gate, on a machine with KVM, until a runner is shown to take a 12 GB
+# build and nested virtualisation.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # vendor/ is not in version control: binaries do not belong in a source
+      # tree. Both scripts check every file against a published checksum or a
+      # signature before keeping it, and refuse it otherwise.
+      - name: Fetch the GRT packages
+        run: ./scripts/fetch-grt-packages.sh
+      - name: Fetch the third-party releases
+        run: ./scripts/fetch-third-party.sh
+      - name: Checks
+        run: ./scripts/ci.sh
