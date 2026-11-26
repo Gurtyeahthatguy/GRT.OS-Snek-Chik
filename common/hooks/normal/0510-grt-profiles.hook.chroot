@@ -1,0 +1,59 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The GRT programs' AppArmor profiles, as these images load them.
+#
+# Each GRT package ships its own profile and loads it from its postinst. In a
+# real desktop session (test-confinement ran outside one until 26 November)
+# all ten were refused two things on every start:
+#
+#   /usr/share/themes/GRT/gtk-3.0/gtk.css  the desktop's theme, so every GRT
+#                                          program was drawn without it
+#   /dev/udmabuf                           GTK asking to share buffers with
+#                                          the GPU, which it does without
+#
+# The fix belongs in the programs and goes there at their next release. Until
+# then the image carries it: each package's profile is diverted with
+# dpkg-divert before the package is ever installed, so dpkg writes the
+# packaged file aside, out of /etc/apparmor.d, and the profile in its place is
+# the same file with the lines below added. Generated here from the package in
+# the pool, so a newer package brings its own profile with the same addition,
+# not an old copy of it.
+set -eu
+
+POOL=/usr/share/grt/pool
+ASIDE=/usr/share/grt/apparmor-packaged
+ADD='
+  # Added by the GRT OS image (0510-grt-profiles), until the program ships it.
+  # The desktop'"'"'s GTK theme, read-only: without it the program is drawn in
+  # GTK'"'"'s default and the theme file is a denial at every start.
+  /usr/share/themes/{,**} r,
+  # GTK asks for udmabuf to share buffers with the GPU and does without it.
+  # Refused, and not logged: a denial nobody acts on hides the ones that matter.
+  deny /dev/udmabuf rw,
+'
+
+mkdir -p "$ASIDE"
+n=0
+for deb in "$POOL"/grt-*.deb; do
+	[ -f "$deb" ] || continue
+	tmp=$(mktemp -d)
+	dpkg-deb -x "$deb" "$tmp"
+	for prof in "$tmp"/etc/apparmor.d/usr.bin.grt-*; do
+		[ -f "$prof" ] || continue
+		name=$(basename "$prof")
+		target=/etc/apparmor.d/$name
+		dpkg-divert --quiet --package grt-os --add --rename --divert "$ASIDE/$name" "$target"
+		body=$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$prof")
+		case "$body" in
+			*'}') ;;
+			*) echo "E: $name does not end with the profile's closing brace" >&2; exit 1 ;;
+		esac
+		printf '%s\n%s}\n' "${body%\}}" "$ADD" > "$target"
+		apparmor_parser -Q -K "$target" >/dev/null \
+			|| { echo "E: $name does not parse with the GRT addition" >&2; exit 1; }
+		n=$((n + 1))
+	done
+	rm -rf "$tmp"
+done
+[ "$n" -gt 0 ] || { echo "E: no GRT profile found in $POOL" >&2; exit 1; }
+echo "I: $n GRT profile(s) carried with the image's addition; the packaged ones divert to $ASIDE"

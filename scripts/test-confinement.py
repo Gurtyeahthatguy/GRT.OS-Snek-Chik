@@ -86,15 +86,35 @@ def screendump(qmp_path: str, png: Path):
 GUEST = r"""
 S=/dev/ttyS0
 systemctl start live-config.service >/dev/null 2>&1
+# The whole of a normal boot first, as test-catalog does. Without it lightdm's
+# autologin opened no session, the live user's systemd never started, and with
+# it the session bus: from October to beta 5 the programs ran with no D-Bus at
+# all, so nothing they would ask of it could be refused, or seen refused.
+systemctl start multi-user.target >/dev/null 2>&1
 systemctl start display-manager.service >/dev/null 2>&1
 for i in $(seq 1 40); do id grt >/dev/null 2>&1 && break; sleep 3; done
 for i in $(seq 1 100); do [ -S /tmp/.X11-unix/X0 ] && break; sleep 3; done
 XA=""
 for i in $(seq 1 40); do for c in /var/run/lightdm/grt/xauthority /home/grt/.Xauthority; do [ -s $c ] && XA=$c && break 2; done; sleep 3; done
 if [ -z "$XA" ]; then XA=/home/grt/.Xauthority; cp /var/run/lightdm/root/:0 $XA; chown grt:grt $XA; echo GRT-X copied >$S; else echo "GRT-X session $XA" >$S; fi
-B=/run/user/$(id -u grt)/bus
-for i in $(seq 1 20); do [ -S $B ] && break; sleep 3; done
-[ -S $B ] && echo GRT-BUS yes >$S || echo GRT-BUS no >$S
+# The session's own bus, at the address the session's programs have. On these
+# images that is not systemd's /run/user/UID/bus but one Xsession starts with
+# dbus-launch, and its address is only in the environment of the session's
+# processes: read it from xfce4-session, which every program started from the
+# menu inherits it from. systemd's socket is the fallback.
+BA=""
+for i in $(seq 1 40); do
+  SP=$(pgrep -u grt -x xfce4-session | head -1)
+  [ -n "$SP" ] && BA=$(tr '\0' '\n' </proc/$SP/environ | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
+  [ -n "$BA" ] && break
+  [ -S /run/user/$(id -u grt)/bus ] && BA=unix:path=/run/user/$(id -u grt)/bus && break
+  sleep 3
+done
+[ -n "$BA" ] && echo "GRT-BUS yes $BA" >$S || echo GRT-BUS no >$S
+# Whether the kernel mediates D-Bus at all. Debian's does not, as far as is
+# known: then the profiles' dbus rules are not enforced, and the bus matters
+# for what the programs do, not for what AppArmor refuses. Said, not assumed.
+[ -e /sys/kernel/security/apparmor/features/dbus ] && echo GRT-AA-DBUS yes >$S || echo GRT-AA-DBUS no >$S
 apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0 >/dev/null 2>&1
 A="@APPS@"
 apt-get install --no-install-recommends -y $A >/dev/null 2>&1
@@ -105,7 +125,7 @@ echo "GRT-AUDIT-VISIBLE $(dmesg | grep -c 'apparmor=')" >$S
 dmesg -C
 n=0
 for a in $A; do
-  su grt -c "cd; DISPLAY=:0 XAUTHORITY=$XA DBUS_SESSION_BUS_ADDRESS=unix:path=$B setsid $a" >/tmp/$a.err 2>&1 &
+  su grt -c "cd; DISPLAY=:0 XAUTHORITY=$XA DBUS_SESSION_BUS_ADDRESS=$BA setsid $a" >/tmp/$a.err 2>&1 &
   sleep 25
   [ $n = 0 ] && echo GRT-SHOT >$S && sleep 6
   n=1
@@ -113,7 +133,21 @@ for a in $A; do
   if [ -n "$p" ]; then st=up; l=$(cat /proc/$p/attr/apparmor/current 2>/dev/null || cat /proc/$p/attr/current 2>/dev/null); else st=DIED; l=-; fi
   d=/home/grt/.local/share/org.grt.${a#grt-}
   [ -d "$d" ] && dd=yes || dd=no
+  # Proof the program is on the session's bus, not just told where it is: the
+  # bus is asked which process owns each connection, and one of them must be
+  # the program. Not by a well-known name: the GRT programs register none,
+  # and are on the bus with an anonymous :1.N name only.
+  ds() { su grt -c "DBUS_SESSION_BUS_ADDRESS=$BA dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.$1" 2>/dev/null; }
+  conn=none
+  if [ -n "$p" ]; then
+    for c in $(ds ListNames | grep -o '":1\.[0-9]*"' | tr -d '"'); do
+      cp=$(ds "GetConnectionUnixProcessID string:$c" | awk '/uint32/ {print $2}')
+      # The program itself or one of its own processes (WebKit runs several).
+      { [ "$cp" = "$p" ] || [ "$(ps -o ppid= -p "$cp" 2>/dev/null | tr -d ' ')" = "$p" ]; } && conn=$c && break
+    done
+  fi
   echo "GRT-APP $a $st data=$dd label=$l" >$S
+  echo "GRT-APP-BUS $a $conn" >$S
   [ $st = DIED ] && grep -v '^$' /tmp/$a.err | tail -3 | sed "s/^/GRT-ERR $a /" >$S
   pkill -x $a; sleep 3
 done
@@ -241,6 +275,12 @@ def main():
           f"session bus: {bus.group(1) if bus else 'unknown'}"
           + ("" if bus and bus.group(1) == "yes" else
              "  (without it the programs never talk D-Bus, and D-Bus denials go unseen)"))
+    # A run without the bus measures a desktop nobody has. It used to pass.
+    ok &= bool(bus and bus.group(1) == "yes")
+    aad = re.search(r"GRT-AA-DBUS (\S+)", text)
+    print(f"   the kernel mediates D-Bus for AppArmor: {aad.group(1) if aad else 'unknown'}"
+          + ("" if aad and aad.group(1) == "yes" else
+             "  (so the profiles' dbus rules are not enforced, and no D-Bus denial can appear)"))
 
     if profiles:
         injected = "GRT-INJECTED" in text
@@ -267,6 +307,13 @@ def main():
         ok &= good
         print(f"      {'ok ' if good else 'BAD'} {a:<11} {st:<5} data dir: {data:<4} label: {label}")
 
+    on_bus = {m.group(1): m.group(2).strip() for m in re.finditer(r"GRT-APP-BUS (\S+) (.*)", text)}
+    seen_on_bus = [a for a, n in on_bus.items() if n != "none"]
+    print(f"   programs seen on the session bus while they ran: {len(seen_on_bus)} of {len(APPS)}"
+          + (f"  ({', '.join(sorted(set(n for n in on_bus.values() if n != 'none')))[:200]})" if seen_on_bus else ""))
+    # Every one: a program off the bus is not running the way a person runs it.
+    ok &= len(seen_on_bus) == len(APPS)
+
     errs = [l[len("GRT-ERR "):] for l in text.splitlines() if l.startswith("GRT-ERR ")]
     if errs:
         print("   why the ones that died, died (their own last lines):")
@@ -286,11 +333,9 @@ def main():
 
     # Denials the harness causes and a real session would not. Each one says
     # why, so the list cannot quietly grow into a place to hide things.
-    expected = {
-        ("exec", "/usr/bin/dbus-launch"):
-            "GLib finds no session bus and tries to start one; the programs are "
-            "launched with su, outside any session, and a real desktop has a bus",
-    }
+    # dbus-launch used to be here: GLib found no session bus and tried to
+    # start one. The programs now have the session's bus, so it is not.
+    expected = {}
     total = re.search(r"GRT-DENIED-TOTAL (\d+)", text)
     print(f"   apparmor denials while they ran: {total.group(1) if total else 'unknown'}")
     unexpected = 0
