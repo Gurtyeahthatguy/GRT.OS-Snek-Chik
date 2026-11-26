@@ -202,9 +202,16 @@ def main():
         raise SystemExit(f"no such ISO: {iso}")
 
     root = Path(__file__).resolve().parent.parent
-    work = Path(tempfile.mkdtemp(prefix="grt-persist-"))
     out = root / "out" / "test"
     out.mkdir(parents=True, exist_ok=True)
+    # On disk under out/, and removed at the end, as test-install does. It was
+    # a directory in /tmp, a tmpfs, kept after every run: four runs filled a
+    # 7.5 GB /tmp with 1.7 GB sticks and stopped the fifth with "disk quota
+    # exceeded".
+    (out / "work").mkdir(exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="grt-persist-", dir=out / "work"))
+    import atexit
+    atexit.register(shutil.rmtree, work, True)
 
     print(f"work: {work}")
     append_base = extract_boot_files(iso, work)

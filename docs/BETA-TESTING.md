@@ -1,4 +1,4 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 5: the complete test list
+# GRT Snek OS / GRT Chik OS — 0.1.0 beta 6: the complete test list
 
 Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
 automated tests in virtual machines, but it has **never run on real hardware** — that is what we
@@ -6,20 +6,35 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta5-amd64.iso` | `798080f9ca5c5e109f38e24d51d75b4c9689106447927fe18da993c7c0c2aa37` |
-| `grt-chik-os-0.1.0-beta5-amd64.iso` | `2d271440c6e9537ad783c73339acbbf0c9eafffe1bb990098be268a2ba60061d` |
+| `grt-snek-os-0.1.0-beta6-amd64.iso` | `6a2c514b419b39c16644ffd42de7d3bc0bc0d0219228d9a6b0d16b056fadcdb4` |
+| `grt-chik-os-0.1.0-beta6-amd64.iso` | `c119d4d1c460ff22848cd2837c1f4df1b7015362cd08d38608a12abc9b9cb1e6` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
 
-**Beta 5 was rebuilt on 23 November, under the same name.** Check the sha256 above: if yours is `fbf76592…` (Snek) or `f305751e…` (Chik), you have the first build, whose installer could not install from its last page. Download it again. The rebuild fixes that page (tests I-06b to I-06d) and a red line at every boot.
+**What changed in beta 6: persistence from the installer, and a session that remembers.**
+This is the candidate for 0.1.0: unless you find something blocking, 0.1.0 will be this system,
+rebuilt with nothing added but the fixes for what you report.
+
+- **Persistence is a page in the installer** ("Keep your files on this stick"). It finds the
+  stick the system started from and the free space after the image, and makes the encrypted
+  volume there. No more partitioning by hand (section E).
+- **With persistence, your network choices come back**: the resolver, the VPN, the kill switch
+  and VirusTotal, made again at every start from the image. So do ClamAV's signatures, without
+  downloading them again (E-06 to E-08).
+- **(Chik) Before you choose a resolver, a site fails at once** instead of after a 40-second
+  wait (D-01).
+- **The GRT programs are drawn in the GRT theme**, yellow and black like the rest (K-09). Since
+  beta 4 they could not read it.
+- The installer fixes of the rebuilt beta 5 are in: the last page installs, it says what is
+  missing, and no red line at boot.
 
 **What changed in beta 5: newer programs.** The ten GRT programs move from 0.1.2 to 0.5.0, four
 releases at once: office formats including old .doc/.xls/.ppt, charts, drawing, OCR and forms in
 GRT Read, encrypted backups in Notes and Dates, and much more in Sentry and Bible. Tor Browser goes
 to 16.0.1, Mullvad Browser to 16.0.2, Brave to 1.100.58, and every Debian package to its current
 security update. The firewall now also counts what it refuses (test L-02b). Tests P-30 to P-36 are
-new; please do them on beta 5 even if you did the rest on beta 4.
+new in beta 5.
 
 **What changed in beta 4: the look.** Every icon on the desktop is now yellow and black, and
 vector, so it is sharp at any size — in beta 3 most icons were blurred pictures, because the
@@ -48,7 +63,7 @@ else applies to both, and **should be done on both** if you can.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-beta5-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-beta6-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
@@ -131,6 +146,7 @@ Screenshots are the best report here. A screenshot: the Print Screen key, or
 | K-05 | Click a file in Thunar; point at an entry of the Applications menu | The highlighted row is dark gold with yellow text, and its icon is still clearly visible |
 | K-06 | Settings → Appearance, and Settings → Window Manager | Style "GRT", Icons "GRT"; window theme "GRT" |
 | K-07 | `fc-match "Old English Text MT"` in a terminal | `UnifrakturMaguntia-Book.ttf: "UnifrakturMaguntia" "Book"` — the free blackletter that stands in for it |
+| K-09 | Open any GRT program (GRT Paper, GRT Notes, GRT Sentry...) | Its window, buttons and selections are in the same yellow and black as the rest. In betas 4 and 5 they were in plain grey |
 | K-08 | Anything you have to read quickly — menus, buttons, dialogs, documents | Ordinary lettering, not blackletter. Tell us if anything you need to read is hard to read |
 
 ## I. The installer ("GRT Software" in the menu)
@@ -197,7 +213,7 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 
 | ID | Test | Expected |
 |---|---|---|
-| D-01 | (Chik) Before choosing a resolver, open any site | **Nothing resolves, by design** |
+| D-01 | (Chik) Before choosing a resolver, open any site | **Nothing resolves, by design**, and the error comes at once, not after half a minute |
 | D-02 | (Snek) Before choosing | Sites open (the network's own resolver) |
 | D-03 | Choose **Quad9** in the installer, run | Sites open |
 | D-04 | `resolvectl status \| grep -E 'Protocols\|Current DNS'` | `+DNSOverTLS` and `9.9.9.9#dns.quad9.net` (or the IPv6 one) |
@@ -232,16 +248,19 @@ configuration), Proton VPN (Downloads → WireGuard configuration) or any WireGu
 
 ## E. Encrypted persistence (live system that remembers)
 
-Needs a USB stick with free space for a second partition — see `docs/INSTALLER.md`, section
-Persistence.
+Needs a USB stick at least 1 GB bigger than the image: the volume goes in the free space after it.
 
 | ID | Test | Expected |
 |---|---|---|
-| E-01 | Create the persistence partition with `sudo /usr/libexec/grt/persistence-setup /dev/sdX2` | Asks for a passphrase; finishes without errors |
-| E-02 | Reboot, choose "Start with encrypted persistence" | Asks the passphrase at boot |
-| E-03 | Files in the home folder | Survive reboots |
-| E-04 | Programs installed before the reboot | Come back by themselves at boot (from the stick, no network) |
-| E-05 | Normal boot entry (without persistence) | Nothing of the persistent session is visible |
+| E-01 | Installer, page "Keep your files on this stick" | Names your stick and its free space. Started from a DVD or a virtual machine's disk, it says why it cannot |
+| E-02 | Tick it, give a passphrase twice, go to the last page, dry run, then Install | The log ends with "finished. To use persistence, restart and choose..." |
+| E-03 | Reboot, choose "Start with encrypted persistence" | Asks the passphrase at boot |
+| E-04 | Files in the home folder | Survive reboots |
+| E-05 | Programs installed before the reboot | Come back by themselves at boot (from the stick, no network) |
+| E-06 | Choose a resolver (and a VPN, if you have one) before the reboot | After it, `resolvectl status` shows the same resolver; the VPN is there with its kill switch |
+| E-07 | With ClamAV installed and its signatures downloaded, reboot | `ls /var/lib/clamav` shows the `.cvd` files before any download |
+| E-08 | Normal boot entry (without persistence) | Nothing of the persistent session is visible |
+| E-09 | Reopen the installer on a stick that has persistence | The page says the volume exists, and offers nothing to erase |
 
 ## 9. Install to a disk — spare machine or spare disk only
 
@@ -285,10 +304,6 @@ Persistence.
 ## Known gaps in this beta — no need to report these
 
 - No "GRT Settings" panel; settings are changed by reopening the installer.
-- Persistence is a command, not yet a page in the installer.
-- With persistence, the live session's DNS and VPN choices are not kept across reboots (the
-  programs are).
-- ClamAV downloads its signatures again after every boot of a persistent live session.
 - The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.
 - Encrypted DNS and hotel/train sign-in pages do not mix.
@@ -322,9 +337,18 @@ virtual machine, not read off a configuration file:
   that server nor the internet can be reached, on both systems — the kill switch, measured. The
   private key is in NetworkManager's 0600 file and nowhere else.
 - The self test passes with everything installed, on both.
-- The ten GRT programs at 0.5.0 run under their profiles in enforce mode, 0 denials, on both.
-- (Chik) Encrypted persistence: the home survives two reboots, system files do not.
-- (Chik) Two builds of the same commit give the same image, byte for byte.
+- Encrypted persistence made by the installer, on both: from a stick holding only the image, the
+  partition goes right after it and opens at the next boot; the home survives, system files do
+  not; the resolver chosen comes back, written again from the image; ClamAV's signatures are
+  kept and put back. The installer's window did the same on Chik, page by page.
+- The ten GRT programs run in a real desktop session, each on the session's bus, under their
+  profiles in enforce mode, with no denial at all (beta 5 had 44, measured once the test ran in a
+  real session: the theme and a GPU buffer device).
+- (Chik) Before a resolver is chosen, a lookup fails in milliseconds and the firewall has
+  nothing to refuse (beta 5: 40 seconds and 43 refused packets).
+- (Chik) Two builds of the same commit give the same image, byte for byte. (Snek) Not this
+  image: one file differed between two builds, the record wget leaves of the hosts it reached
+  while a firmware package downloaded its firmware. Removed from every build after beta 6.
 - The look, on both: icons drawn as vectors in yellow and black, every window title in
   blackletter (the installer's included), the GTK 3 and GTK 4 themes loading without a single
   error, and an installed system's login screen in the same theme.

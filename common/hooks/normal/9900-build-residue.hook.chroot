@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Last hook: what the build leaves in the image and the image has no use for.
+#
+# /root/.wget-hsts is wget's record of the hosts it reached over HTTPS, with
+# the time it reached them. On Snek, firmware-b43-installer's postinst
+# downloads the Broadcom firmware from GitHub during the build (checked
+# against the checksum the package carries) and leaves this behind: the
+# firmware was the same in two builds of one commit and this file was not,
+# which made Snek's beta 6 image the only thing between two builds that
+# differed. It is also a note, in every copy of the image, of where the build
+# machine went.
+set -eu
+
+for f in /root/.wget-hsts; do
+	[ -e "$f" ] && rm -f "$f" && echo "I: removed build residue $f"
+done
+true
