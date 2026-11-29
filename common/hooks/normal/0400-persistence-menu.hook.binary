@@ -108,8 +108,10 @@ grep -q "^timeout $((GRUB_TIMEOUT * 10))\$" "$iso_main" || { echo "E: no timeout
 echo "I: isolinux timeout set to ${GRUB_TIMEOUT}s"
 # And its title, "Boot menu", which live-build places on the line where the
 # splash already says "live system — nothing is installed…": the two overlapped.
-# Blanked, as the GRUB theme's title is above.
-[ -f isolinux/menu.cfg ] && sed -i 's/^menu title Boot menu$/menu title/' isolinux/menu.cfg
+# Blanked, as the GRUB theme's title is above. live-build ends that line with a
+# BEL character, so the match runs to the end of the line, whatever is there.
+[ -f isolinux/menu.cfg ] && sed -i 's/^menu title Boot menu.*$/menu title/' isolinux/menu.cfg
+! grep -q '^menu title Boot menu' isolinux/menu.cfg 2>/dev/null || { echo "E: the isolinux title is still there" >&2; exit 1; }
 
 if ! grep -q '^set timeout=' "$grub_cfg"; then
 	sed -i "1i set timeout=${GRUB_TIMEOUT}" "$grub_cfg"
