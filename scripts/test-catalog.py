@@ -131,7 +131,12 @@ as_grt() { su grt -c "cd; DISPLAY=:0 XAUTHORITY=$XA DBUS_SESSION_BUS_ADDRESS=uni
 say "GRT-PKEXEC $(command -v pkexec || echo MISSING)"
 say "GRT-AGENT $(grep -m1 '^Exec=' /etc/xdg/autostart/grt-polkit-agent.desktop 2>/dev/null | cut -d= -f2- || echo MISSING)"
 say "GRT-LIVE-RULE $(grep -c 'polkit.Result.YES' /usr/share/polkit-1/rules.d/sudo_on_live.rules 2>/dev/null)"
-for i in $(seq 1 45); do pgrep -f 'grt-software --gui' >/dev/null && break; sleep 2; done
+# Up to three minutes. With the session bus a systemd user service, the first
+# session of this boot starts the user's services before the desktop's, and on
+# a loaded host the window came after the 90 seconds this used to allow — once
+# in two runs of the Full Beta, on an image whose window opened every time it
+# was booted by hand.
+for i in $(seq 1 90); do pgrep -f 'grt-software --gui' >/dev/null && break; sleep 2; done
 GP=$(pgrep -f 'grt-software --gui' | head -1)
 if [ -n "$GP" ]; then
   say "GRT-FIRSTRUN-UP yes user=$(ps -o user= -p $GP | tr -d ' ') session=$(cat /proc/$GP/sessionid 2>/dev/null)"
@@ -481,7 +486,9 @@ def main():
         # enough, and a tag read only at the start of a line then reads as
         # missing. That is how pkexec was reported absent from an image
         # whose installer had just been opened through it.
-        m = re.search(rf"(?:^|\s){re.escape(tag)}[ =](.*)$", text, re.M)
+        # Nor after whitespace: the getty also writes terminal escapes, and on
+        # the Full Beta "GRT-PKEXEC" arrived glued to one ("...[?7hGRT-PKEXEC").
+        m = re.search(rf"{re.escape(tag)}[ =](.*)$", text, re.M)
         return m.group(1).strip() if m else None
 
     ok = True

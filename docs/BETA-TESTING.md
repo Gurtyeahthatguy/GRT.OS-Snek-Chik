@@ -6,8 +6,8 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `@SNEK_SHA@` |
-| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `@CHIK_SHA@` |
+| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `2289290e01610d241cb44251c7ef982ebec528e1f9b587bceb00007be5c89056` |
+| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `679fa45af1b50f91acbca0a5bc602e5673a6a7d2a339c5e6a48a83a0dc0c21b6` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
