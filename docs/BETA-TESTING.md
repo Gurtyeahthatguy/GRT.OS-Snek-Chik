@@ -164,6 +164,7 @@ Nothing is written until the last page. It can be reopened at any time.
 | I-06b | After the dry run, untick the box | The button changes from *Dry run* to *Install* and works. **If it stays greyed out or does nothing, that is the bug beta 5 had — report it** |
 | I-06c | Leave the user name empty, then open the summary | A line in orange at the top says what is missing and on which page; the last page refuses before changing anything |
 | I-06d | (Chik) Install to a disk from the window, encrypted | Runs to the end with "finished"; the log follows the newest line. **Beta 5 stopped at `cryptsetup open` with "Cannot initialize device-mapper"** |
+| I-08 | After installing to a disk, start from the disk (in a virtual machine: detach the ISO first) | The installed system starts; at the first login the installer does **not** open by itself. Opened from the menu, it says the system is installed and has no disk page. **If the installation seems to start over, report it: say whether the ISO or stick was still attached** |
 | I-07 | Reopen the installer after installing something | Installed programs show "(installed)"; your DNS and VPN choices are pre-selected, not reset |
 
 ## P. Programs — everything installs offline

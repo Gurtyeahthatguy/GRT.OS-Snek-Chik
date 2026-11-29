@@ -363,7 +363,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
 
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title(format!("{} — install", w.branding.os_name))
+        .title(format!("{} — {}", w.branding.os_name, if w.live() { "install" } else { "software" }))
         .default_width(820)
         .default_height(620)
         .build();
@@ -375,7 +375,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     let header = gtk::HeaderBar::new();
     let titles = gtk::Box::new(gtk::Orientation::Vertical, 0);
     titles.set_valign(gtk::Align::Center);
-    let title = gtk::Label::new(Some(&format!("{} — install", w.branding.os_name)));
+    let title = gtk::Label::new(Some(&format!("{} — {}", w.branding.os_name, if w.live() { "install" } else { "software" })));
     title.add_css_class("grt-window-title");
     let subtitle = gtk::Label::new(Some("nothing is written until the summary says so"));
     subtitle.add_css_class("grt-step");
@@ -1373,6 +1373,7 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
         let manifest_text = w.manifest.clone();
         let profile = w.branding.profile;
         let cmdline = w.live_cmdline.clone();
+        let live = w.live();
         let esp = target::ESP_MIB;
         let boot = target::BOOT_MIB;
         move || {
@@ -1428,7 +1429,8 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
                 text.push('\n');
             }
             match s.disk.and_then(|i| disks.get(i)) {
-                None => text.push_str("No disk chosen: the system stays live and nothing is written to any disk.\n"),
+                None if live => text.push_str("No disk chosen: the system stays live and nothing is written to any disk.\n"),
+                None => {}
                 Some(d) => {
                     let layout = Layout {
                         disk: d.path.clone(),
@@ -1575,7 +1577,8 @@ fn run_page(
                 match (finished, s.disk.is_some(), s.persist) {
                     (true, true, _) => "— finished. Shut down, then remove the USB stick or DVD; in a virtual machine, detach the ISO. Start from the disk: if this installer comes back instead, the medium is still attached or comes first in the boot order. —",
                     (true, false, true) => "— finished. To use persistence, restart and choose \"Start with encrypted persistence\" at the boot menu. —",
-                    (true, false, false) => "— finished. The choices apply to this session; no disk was written. —",
+                    (true, false, false) if w.live() => "— finished. The choices apply to this session; no disk was written. —",
+                    (true, false, false) => "— finished. —",
                     (false, _, _) => "— stopped. The reason is above. Close this window; nothing after the failed step was run. —",
                 },
             ),
@@ -1727,7 +1730,9 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
     }
 
     let Some((layout, steps)) = target else {
-        append_and_draw(log, "— no disk chosen: nothing was written to any disk —");
+        if w.live() {
+            append_and_draw(log, "— no disk chosen: nothing was written to any disk —");
+        }
         return true;
     };
     append_and_draw(log, "— the system —");
