@@ -1,4 +1,4 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 beta 6: the complete test list
+# GRT Snek OS / GRT Chik OS — 0.1.0 Full Beta: the complete test list
 
 Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
 automated tests in virtual machines, but it has **never run on real hardware** — that is what we
@@ -6,11 +6,39 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-beta6-amd64.iso` | `6a2c514b419b39c16644ffd42de7d3bc0bc0d0219228d9a6b0d16b056fadcdb4` |
-| `grt-chik-os-0.1.0-beta6-amd64.iso` | `c119d4d1c460ff22848cd2837c1f4df1b7015362cd08d38608a12abc9b9cb1e6` |
+| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `@SNEK_SHA@` |
+| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `@CHIK_SHA@` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
+
+**What changed in the Full Beta: everything a complete run of this list found.** Before
+publishing, every test below was done by hand on both systems in virtual machines, as a tester
+would, not only by the automated tests. That found eighteen problems the automated tests had
+missed. The ones in the system are fixed:
+
+- **Tor Browser connects.** In beta 6 it stayed on "Establishing a Connection": at its first
+  start it dropped the firewall setting it had been given (P-04, P-05).
+- **Sound works**, and there is a volume icon in the panel with a mixer behind it. In beta 6
+  there was no sound at all on either system (H-04, H-05). (Chik) The microphone is now really
+  muted at boot; in beta 6 it was not.
+- **The live session no longer locks itself.** Beta 6 locked the screen after a few idle
+  minutes, even in the middle of an installation, with a password nobody had been told (L-07).
+- **A USB stick shows in the file manager** and opens with a click (H-12; on Chik, plugged in
+  before boot).
+- **The clock is set from the network** (L-11). Nothing set it before.
+- **The GRT programs' Open and Save dialogs** open without an error, and Documents and Downloads
+  exist in every home (P-20).
+- **Steam gets the GPU and no other device** (10-01). Its restriction took away nothing in
+  beta 6.
+- The Applications menu has icons again (K-01), a file selected in Thunar is gold rather than
+  blue (K-05), the BIOS boot menu starts by itself (B-05), Tor Browser says so when it has no
+  room to unpack, and the installer wraps its long lines, names the machine `grt` by default and
+  boots the installed system quietly with a readable passphrase prompt.
+
+Two problems are in the GRT programs themselves and wait for their next release: OCR in GRT Read
+does not work (P-33), and the programs are not drawn in yellow and black (K-09). Both are in
+"Known gaps" below. Printing is not available, by design (P-35 is gone).
 
 **What changed in beta 6: persistence from the installer, and a session that remembers.**
 This is the candidate for 0.1.0: unless you find something blocking, 0.1.0 will be this system,
@@ -58,12 +86,13 @@ else applies to both, and **should be done on both** if you can.
 - **Installing to a disk erases the whole disk.** Do sections 9 and 10 only on a spare computer
   or a spare disk. Everything else is done in the live session and touches no disk.
 - The live session logs in automatically as `grt` with no password, and forgets everything at
-  power-off.
+  power-off. It does not lock the screen by itself. If you lock it by hand (Ctrl+Alt+L), the
+  password that unlocks it is `live`.
 - Write the image with `dd`, Balena Etcher or Rufus (DD mode). Everything on the stick is erased.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-beta6-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-full-beta-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
@@ -87,7 +116,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | B-04 | Look at the boot menu | The system's logo, its name in yellow Old English (blackletter) lettering on black, and an entry "Start with encrypted persistence" |
 | B-04b | Look at the login screen of an **installed** system (section 9) | The logo on a near-black background, and a dark login box with yellow highlights — not a white one |
 | B-04c | `cat /etc/os-release` on any system | `LOGO=grt-os`, and that icon exists at 8 sizes |
-| B-05 | Wait at the menu without touching anything | The default entry starts by itself after the timeout |
+| B-05 | Wait at the menu without touching anything | The default entry starts by itself after 10 seconds, in UEFI and in BIOS mode alike |
 | B-06 | Time from menu to desktop | Note it. Chik is expected to be slower (all CPU mitigations; SMT off where needed) |
 | B-07 | Desktop appears | XFCE desktop with the GRT wallpaper, logged in as `grt`, at the screen's native resolution |
 | B-08 | (Chik) A machine with Thunderbolt: boot with a Thunderbolt dock/device connected | Boots; tell us whether the device works (IOMMU is forced on) |
@@ -99,17 +128,17 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | H-01 | Wired network | Connects by itself |
 | H-02 | Wi-Fi | Networks listed; you can connect with a password |
 | H-03 | Wi-Fi after suspend/resume | Reconnects |
-| H-04 | Sound: play any audio | Plays through speakers and headphones |
-| H-05 | Microphone | (Snek) works; (Chik) **muted at boot by design** — unmute in the mixer and it should work |
+| H-04 | Sound: play any audio | Plays through speakers and headphones. The speaker icon in the panel changes the volume |
+| H-05 | Microphone | (Snek) works; (Chik) **muted at boot by design** — unmute it in the mixer (speaker icon in the panel → Audio mixer, tab Input Devices) and it works |
 | H-06 | Webcam | (Snek) works; (Chik) **does not work, by design** |
 | H-07 | Bluetooth | **Absent on both** in this beta (Chik by design; on Snek it is not built yet) |
 | H-08 | Brightness and volume keys | Work |
 | H-09 | External monitor / projector | Detected; mirroring and extending work |
 | H-10 | Touchpad: click, tap, two-finger scroll | Works |
 | H-11 | Keyboard layout: change it in XFCE settings and type accented letters (è, à, ñ…) | Works |
-| H-12 | USB stick plugged in **after** boot | Shows its files |
+| H-12 | USB stick plugged in **after** boot | (Snek) appears under Devices in the file manager; one click opens it. (Chik) see H-13: plugged in after boot it does not work, by design; plugged in **before** boot it appears the same way |
 | H-13 | (Chik) A USB Wi-Fi dongle or other device needing a driver, plugged in **after** boot | **Does not work, by design** (module loading is closed after boot). Plugged in before boot, it works |
-| H-14 | Suspend (close the lid) and resume | Resumes; screen lock asks to unlock |
+| H-14 | Suspend (close the lid) and resume | Resumes. Installed system: asks your password. Live system: no lock |
 | H-15 | Battery level shown, laptop runs on battery | Works |
 | H-16 | GPU: note the driver in use (`lspci -k | grep -A3 VGA`) | Open-source driver (amdgpu / i915 / nouveau). Note any glitches |
 | H-17 | HiDPI screen | Text readable; note if scaling is wrong |
@@ -125,11 +154,11 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | L-04 | Host name: `hostname` | The fixed generic name `grt` (a random one would itself identify you) |
 | L-05 | `cat /etc/os-release` | Says GRT Snek OS / GRT Chik OS 0.1.0 |
 | L-06 | Create a file in the home folder, reboot without persistence | The file is gone |
-| L-07 | Screen lock: Ctrl+Alt+L or wait | Locks; unlocking works |
+| L-07 | Screen lock | Installed system: Ctrl+Alt+L or a few idle minutes lock it, your password unlocks it. Live system: it never locks by itself; Ctrl+Alt+L locks it and `live` unlocks it |
 | L-08 | (Snek) `cat /etc/grt-os/tradeoffs` | Lists the settings Snek relaxes for gaming, and why |
 | L-09 | (Chik) `cat /proc/sys/kernel/modules_disabled` after the desktop is up | `1` |
 | L-10 | **Self test**: `sudo /usr/libexec/grt/selftest > selftest.txt 2>&1` | Ends with `GRT-SELFTEST-RESULT: PASS`. **Send us the file either way** |
-| L-11 | Time and date | Correct after connecting to the network (NTP) |
+| L-11 | Time and date | Correct after connecting to the network (on Chik, after choosing a resolver). `timedatectl` says `System clock synchronized: yes` |
 | L-12 | The installer opens by itself at first login | The "GRT Software" window appears a few seconds after the desktop, once, with no password asked (live system) |
 
 ## K. The look — new in beta 4
@@ -139,14 +168,14 @@ Screenshots are the best report here. A screenshot: the Print Screen key, or
 
 | ID | Test | Expected |
 |---|---|---|
-| K-01 | Open the Applications menu, Thunar (the file manager) and Settings | Every icon is yellow and black. Note any icon that is a blank square, a blurred picture, or still in its old colours |
+| K-01 | Open the Applications menu, Thunar (the file manager) and Settings | Every entry of the menu has an icon, and every icon is yellow and black. Note any icon that is a blank square, a blurred picture, or still in its old colours |
 | K-02 | Make the screen bigger or smaller (Settings → Display), or zoom a Thunar window (Ctrl and +) | Icons stay sharp at every size |
 | K-03 | Look at the title bar of Thunar, the terminal and Settings | The title is in yellow Old English (blackletter) lettering |
 | K-04 | Look at the title bar of the "GRT Software" window | "GRT Snek OS — install" (or Chik) in blackletter, and under it a small line in ordinary lettering |
 | K-05 | Click a file in Thunar; point at an entry of the Applications menu | The highlighted row is dark gold with yellow text, and its icon is still clearly visible |
 | K-06 | Settings → Appearance, and Settings → Window Manager | Style "GRT", Icons "GRT"; window theme "GRT" |
 | K-07 | `fc-match "Old English Text MT"` in a terminal | `UnifrakturMaguntia-Book.ttf: "UnifrakturMaguntia" "Book"` — the free blackletter that stands in for it |
-| K-09 | Open any GRT program (GRT Paper, GRT Notes, GRT Sentry...) | Its window, buttons and selections are in the same yellow and black as the rest. In betas 4 and 5 they were in plain grey |
+| K-09 | Open any GRT program (GRT Paper, GRT Notes, GRT Sentry...) | The title bar is the GRT one. The inside is the program's own palette (Settings → Theme), not yet yellow and black: a known gap |
 | K-08 | Anything you have to read quickly — menus, buttons, dialogs, documents | Ordinary lettering, not blackletter. Tell us if anything you need to read is hard to read |
 
 ## I. The installer ("GRT Software" in the menu)
@@ -175,9 +204,9 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 |---|---|---|
 | P-01 | Install with no network at all | Succeeds |
 | P-02 | **Firefox ESR**: open sites, play a video | Works. `about:policies` shows the GRT policies active (telemetry off, DNS over HTTPS off) |
-| P-03 | **Tor Browser**: first start | Unpacks (~400 MB, takes a moment), then shows Tor's connect page |
+| P-03 | **Tor Browser**: first start | Unpacks (~400 MB, takes a moment), then shows Tor's connect page. On a live system short of memory it says so in a notification instead of doing nothing |
 | P-04 | Tor Browser: click *Connect* | Connects to Tor; check.torproject.org says you are using Tor |
-| P-05 | Tor Browser: settings → Connection | Shows the firewall setting (ports 443, and 80 on Snek). Bridges/Snowflake **are blocked by design** |
+| P-05 | Tor Browser: settings → Connection | Shows "This computer goes through a firewall" with ports 443 (and 80 on Snek). Bridges/Snowflake **are blocked by design** |
 | P-06 | Click a link in another program (e.g. a mail or document) | **Never** opens in Tor Browser |
 | P-07 | **Mullvad Browser** | Opens sites; mullvad.net/check shows it uses Mullvad's encrypted DNS |
 | P-08 | (Snek) **Brave** | Opens sites. `brave://policy` lists BraveRewardsDisabled, BraveWalletDisabled, BraveVPNDisabled, TorDisabled… as active; no wallet/rewards/Leo icons |
@@ -192,7 +221,7 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-17 | **GRT Grid**: spreadsheet with formulas, save, reopen | Works |
 | P-18 | **GRT Tables**: create a table, add rows, reopen | Works |
 | P-19 | **GRT Bible**: read, search, add a note and a highlight | Works with no network |
-| P-20 | Any GRT program: File → Open / Save as… | The file dialog opens; you can pick files in Documents/Downloads |
+| P-20 | Any GRT program: File → Open / Save as… | The file dialog opens on your home folder with no error; Documents and Downloads open with a double click and you can pick and save files there. Other folders are refused, by design |
 | P-21 | **GRT Sentry**: scan a folder | Scans; the process/socket monitor shows data |
 | P-22 | Sentry with VirusTotal enabled in the installer and an API key | Hash lookups work; `/etc/nftables.d/50-sentry-vt-output.nft` exists; the key is **not** in `/etc/grt-os/install.yaml` |
 | P-23 | **ClamAV**: after install, connect to the internet and wait a few minutes | `ls /var/lib/clamav` shows `main.cvd` and `daily.cvd` |
@@ -205,10 +234,9 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-30 | The GRT programs' version: Help → About in the office programs, Settings in Sentry and in Bible | Says 0.5.0 |
 | P-31 | **GRT Paper**: open a `.docx` and an old `.doc` someone sent you, save as `.odt` | Opens and saves; tell us what looks different from Word or LibreOffice |
 | P-32 | **GRT Grid**: open an `.xlsx` with formulas and charts | Values match Excel/LibreOffice |
-| P-33 | **GRT Read**: OCR a scanned page, with no network | Text becomes selectable |
-| P-34 | **GRT Notes** or **Dates**: encrypted backup onto a USB stick | The backup is written to the stick. This permission is new and has never been tried on a real machine |
-| P-35 | Print from Paper or Read to a real printer | Prints. Never tested with the programs confined |
-| P-36 | `sudo journalctl -k \| grep -c DENIED` after using the GRT programs for a while | `0`. Anything else: send us the lines |
+| P-33 | **GRT Read**: OCR a scanned page | **Known not to work in this image** ("Recognise text failed"); fixed in the programs' next release. Tell us only if it works |
+| P-34 | **GRT Notes** or **Dates**: encrypted backup onto a USB stick (click the stick in the file manager first, so it is opened) | The backup is written to the stick. This permission is new and has never been tried on a real machine |
+| P-36 | `sudo journalctl -k \| grep -c DENIED` after using the GRT programs for a while, Open and Save dialogs included | `0`. Anything else: send us the lines |
 
 ## D. DNS — who answers your lookups
 
@@ -268,7 +296,7 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 | ID | Test | Expected |
 |---|---|---|
 | 9-01 | Disk page | Lists your disks; refuses the USB stick you booted from, saying why |
-| 9-02 | Install **encrypted** (Chik default) | At boot the passphrase is asked; the system starts |
+| 9-02 | Install **encrypted** (Chik default) | At boot the passphrase is asked, on a readable screen ("Please unlock disk grt-root"); the system starts |
 | 9-03 | Install **without encryption** (Snek default) | Boots directly |
 | 9-04 | Log in | Only with the account and password chosen in the installer; there is no `grt` live user |
 | 9-05 | `sudo -v` | Asks for your password |
@@ -281,12 +309,13 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 | 9-12 | `cat /etc/grt-os/install.yaml` | Records your choices; no passwords or keys |
 | 9-13 | (Snek) TRIM option ticked, SSD | Installs and boots |
 | 9-14 | `sudo apt update && sudo apt upgrade` on the installed system, with network and a resolver chosen | Debian updates download and install |
+| 9-15 | `hostname` on the installed system, if you kept the installer's default | `grt`, the same generic name as the live system |
 
 ## 10. Gaming (Snek)
 
 | ID | Test | Expected |
 |---|---|---|
-| 10-01 | Install Steam from Flathub (`flatpak install flathub com.valvesoftware.Steam`) | Installs; `flatpak override --system --show com.valvesoftware.Steam` shows `!home`, `!host`, `devices=dri` |
+| 10-01 | Install Steam from Flathub (`flatpak install flathub com.valvesoftware.Steam`) | Installs; `flatpak override --system --show com.valvesoftware.Steam` shows `!home`, `!host` and `devices=dri;!all;`, and `flatpak run --command=ls com.valvesoftware.Steam /dev` lists `dri` but no `input`, `snd` or disks |
 | 10-04 | In Steam, try to open a file from your Documents folder | Steam cannot see it (that is the sandbox working) |
 | 10-05 | Open Flatseal and look at Steam's permissions | Shows the same restrictions, and you can change them |
 | 10-02 | Start a game | Runs. Tell us the game, the GPU and the frame rate |
@@ -305,6 +334,10 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 ## Known gaps in this beta — no need to report these
 
 - No "GRT Settings" panel; settings are changed by reopening the installer.
+- OCR in GRT Read fails ("Recognise text failed: NetworkError"). Fixed in the GRT programs'
+  next release.
+- The GRT programs are drawn in their own palettes, not yet in yellow and black.
+- No printing, by design: the print service is removed from both systems.
 - The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.
 - Encrypted DNS and hotel/train sign-in pages do not mix.
@@ -315,6 +348,10 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
   "GRT" and window titles.
 
 ## What was already tested, in virtual machines
+
+- **This whole list, by hand, on both systems**, before publishing: every test that a virtual
+  machine can do, through the screen and the keyboard as a tester would, plus the automated
+  tests. Wi-Fi, battery, suspend on a real lid, real VPN providers and real printers excepted.
 
 So you know where to look hardest. All of this was measured on these two images, in a booted
 virtual machine, not read off a configuration file:
@@ -327,7 +364,7 @@ virtual machine, not read off a configuration file:
   firewall's HTTPS exception, with nothing refused.
 - With Brave installed beside Firefox, links still open in Firefox.
 - (Snek) Flathub is configured, Flatseal is reachable on it through the firewall, and Steam's
-  restrictions (`!home`, `!host`, `devices=dri`) are in force.
+  restrictions (`!home`, `!host`, the GPU and no other device) are in force.
 - ClamAV's signatures download through the firewall; clamscan finds EICAR and passes a clean file.
 - DNS: after choosing Quad9, a packet capture taken outside the machine shows not one packet to
   port 53 and DNS over TLS to Quad9 alone. An ordinary program that tries to send DNS itself, on

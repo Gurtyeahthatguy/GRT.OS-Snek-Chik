@@ -44,6 +44,14 @@ ADD='
   deny @{HOME}/.config/dconf/{,**} rw,
   deny @{HOME}/.local/share/ r,
   deny @{HOME}/.local/share/recently-used.xbel* rw,
+  # Listing the home folder, GTK opens each file at its top to guess its type.
+  # The names are shown, the contents stay closed, and the refusal is not
+  # logged. Files only: a folder is a path ending in "/", which these do not
+  # match. Not every dotfile: ~/.Xauthority is how the program reaches the
+  # screen, and the X abstraction allows it.
+  deny @{HOME}/[^.]* r,
+  deny @{HOME}/.{bash_history,bash_logout,bashrc,profile,su-to-rootrc,selected_editor,sudo_as_admin_successful,lesshst,wget-hsts,viminfo,face,dmrc} r,
+  deny @{HOME}/.xsession-errors* r,
 '
 
 mkdir -p "$ASIDE"
