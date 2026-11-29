@@ -362,6 +362,8 @@ def main():
                  "echo GRT-LIVESUDO=$(test -e /etc/sudoers.d/live && echo present || echo absent); "
                  "echo GRT-HOST=$(hostname); "
                  "echo GRT-SUDO=$(sudo -n true 2>/dev/null && echo nopasswd || echo asks); "
+                 "H=$(mktemp -d); HOME=$H /usr/libexec/grt/software-firstrun; "
+                 "echo GRT-FIRSTRUN=$(test -e $H/.config/grt/.firstrun-done && echo opened || echo quiet); "
                  "echo GRT-PROBE-END\n")
         con.send(probe)
         con.wait_for(rb"GRT-PROBE-END\r?\n", 60)
@@ -381,6 +383,9 @@ def main():
         check("nor its passwordless sudo rule", field("GRT-LIVESUDO") == "absent", field("GRT-LIVESUDO"))
         check("the new account's sudo asks for a password", field("GRT-SUDO") == "asks", field("GRT-SUDO"))
         check("the host name is the one asked for", field("GRT-HOST") == HOST, field("GRT-HOST"))
+        # The first login on the installed system must not open the installer
+        # again: in a virtual machine that looked like the install starting over.
+        check("the first login does not reopen the installer", field("GRT-FIRSTRUN") == "quiet", field("GRT-FIRSTRUN"))
         # The login screen, photographed — while the machine is still running,
         # which the first version of this got wrong: it asked a powered-off
         # QEMU for a screenshot and reported "connection reset by peer".

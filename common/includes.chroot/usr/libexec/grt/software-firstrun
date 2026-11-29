@@ -5,6 +5,11 @@
 # asked once rather than waiting to be discovered.
 set -eu
 
+# Live sessions only. On an installed system the new account's first login
+# opened the whole installer again, disk page included, and in a virtual
+# machine that looked like the installation starting over.
+grep -qw 'boot=live' /proc/cmdline || exit 0
+
 [ -e "$HOME/.config/grt/software.list" ] && exit 0
 [ -e "$HOME/.config/grt/.firstrun-done" ] && exit 0
 

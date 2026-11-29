@@ -236,6 +236,14 @@ pub struct Wizard {
 }
 
 impl Wizard {
+    /// Running from the live medium. An installed system has nothing to copy
+    /// onto a disk and no stick to keep persistence on, so it is offered
+    /// neither: reopened after an installation, the window looked like the
+    /// installation starting over.
+    fn live(&self) -> bool {
+        self.live_cmdline.split_whitespace().any(|w| w == "boot=live")
+    }
+
     pub fn new(
         app_id: &str,
         branding: Branding,
@@ -417,11 +425,14 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     nav.append(&back);
     nav.append(&next);
 
-    let order: Vec<&'static str> = if w.branding.profile == "chik" {
+    let mut order: Vec<&'static str> = if w.branding.profile == "chik" {
         vec!["welcome", "threat", "software", "dns", "vpn", "gpu", "target", "account", "persistence", "summary", "run"]
     } else {
         vec!["welcome", "software", "dns", "vpn", "gpu", "target", "account", "persistence", "summary", "run"]
     };
+    if !w.live() {
+        order.retain(|p| !matches!(*p, "target" | "account" | "persistence"));
+    }
     let move_by = {
         let stack = stack.clone();
         move |delta: i32| {
@@ -509,12 +520,18 @@ fn welcome_page(w: &Wizard) -> gtk::Box {
     name.remove_css_class("grt-title");
     name.add_css_class("grt-mark");
     p.append(&name);
-    p.append(&body(
+    p.append(&body(if w.live() {
         "This installs programs onto the system you are running, and can install \
          the system itself onto a disk.\n\n\
          Every program is a separate choice: there is no bundle. Everything comes \
-         from a repository on this medium, so it works with no network at all.",
-    ));
+         from a repository on this medium, so it works with no network at all."
+    } else {
+        "This system is installed. Here you add or remove programs and change the \
+         network settings; installing to a disk is done from the live medium.\n\n\
+         Every program is a separate choice: there is no bundle. Everything comes \
+         from the repository carried over from the medium, so it works with no \
+         network at all."
+    }));
     let card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
@@ -1556,7 +1573,7 @@ fn run_page(
             Mode::Execute => append_and_draw(
                 &log,
                 match (finished, s.disk.is_some(), s.persist) {
-                    (true, true, _) => "— finished. Shut down, remove the installation medium, and start the computer from the disk. —",
+                    (true, true, _) => "— finished. Shut down, then remove the USB stick or DVD; in a virtual machine, detach the ISO. Start from the disk: if this installer comes back instead, the medium is still attached or comes first in the boot order. —",
                     (true, false, true) => "— finished. To use persistence, restart and choose \"Start with encrypted persistence\" at the boot menu. —",
                     (true, false, false) => "— finished. The choices apply to this session; no disk was written. —",
                     (false, _, _) => "— stopped. The reason is above. Close this window; nothing after the failed step was run. —",
