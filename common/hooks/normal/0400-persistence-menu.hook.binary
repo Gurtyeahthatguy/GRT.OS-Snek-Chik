@@ -97,6 +97,20 @@ fi
 [ -f isolinux/live.cfg ] && sed -i "s/Live system (amd64 fail-safe mode)/${osname} (fail-safe)/; s/Live system (amd64)/${osname}/" isolinux/live.cfg
 echo "I: boot menu renamed to ${osname}"
 
+# The BIOS menu waited forever too: live-build writes `timeout 0` into
+# isolinux.cfg, which syslinux reads as "no timeout". Through beta 6 a BIOS
+# machine stopped at the menu (found in the full test of the guide, B-05).
+# syslinux counts in tenths of a second.
+iso_main=isolinux/isolinux.cfg
+[ -f "$iso_main" ] || { echo "E: $iso_main not found (cwd: $(pwd))" >&2; exit 1; }
+sed -i -E "s/^timeout[[:space:]]+[0-9]+$/timeout $((GRUB_TIMEOUT * 10))/" "$iso_main"
+grep -q "^timeout $((GRUB_TIMEOUT * 10))\$" "$iso_main" || { echo "E: no timeout set in $iso_main" >&2; exit 1; }
+echo "I: isolinux timeout set to ${GRUB_TIMEOUT}s"
+# And its title, "Boot menu", which live-build places on the line where the
+# splash already says "live system — nothing is installed…": the two overlapped.
+# Blanked, as the GRUB theme's title is above.
+[ -f isolinux/menu.cfg ] && sed -i 's/^menu title Boot menu$/menu title/' isolinux/menu.cfg
+
 if ! grep -q '^set timeout=' "$grub_cfg"; then
 	sed -i "1i set timeout=${GRUB_TIMEOUT}" "$grub_cfg"
 	echo "I: grub timeout set to ${GRUB_TIMEOUT}s"

@@ -251,6 +251,10 @@ pub fn installed_cmdline(live: &str) -> String {
         .filter(|t| {
             let key = t.split('=').next().unwrap_or("");
             !(key == "boot"
+                // GRUB sets BOOT_IMAGE itself on every boot; the live one names
+                // /live/vmlinuz, a file the installed system does not have.
+                || key == "BOOT_IMAGE"
+                || key == "initrd"
                 || key == "components"
                 || key == "quiet"
                 || key == "findiso"
@@ -692,8 +696,14 @@ fn grub_default(layout: &Layout) -> String {
          GRUB_DEFAULT=0\n\
          GRUB_TIMEOUT=5\n\
          GRUB_DISTRIBUTOR=\"GRT\"\n\
-         GRUB_CMDLINE_LINUX_DEFAULT=\"\"\n\
+         GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\n\
          GRUB_CMDLINE_LINUX=\"{cmdline}\"\n\
+         # The firmware's text console, not GRUB's graphics. With gfxterm GRUB\n\
+         # switched the screen to its own mode and the kernel was handed a\n\
+         # framebuffer that no longer matched it: on QEMU's standard VGA every\n\
+         # line after \"Loading initial ramdisk\", the passphrase prompt\n\
+         # included, was unreadable (the full test of the guide, 9-02).\n\
+         GRUB_TERMINAL=console\n\
          # Colours to match the boot menu of the medium this was installed from.\n\
          GRUB_COLOR_NORMAL=\"yellow/black\"\n\
          GRUB_COLOR_HIGHLIGHT=\"black/yellow\"\n\
@@ -738,7 +748,7 @@ mod tests {
             discard: false,
             hostname: "chik".into(),
             username: "grt".into(),
-            live_cmdline: "boot=live components quiet apparmor=1 security=apparmor \
+            live_cmdline: "BOOT_IMAGE=/live/vmlinuz-6.12 boot=live components quiet apparmor=1 security=apparmor \
                            slab_nomerge init_on_alloc=1 lockdown=confidentiality \
                            live-config.username=grt mitigations=auto,nosmt"
                 .into(),
@@ -796,9 +806,17 @@ mod tests {
     }
 
     #[test]
+    fn grub_boots_quietly_on_the_firmware_console() {
+        let g = grub_default(&chik());
+        assert!(g.contains("GRUB_TERMINAL=console"), "{g}");
+        assert!(g.contains("GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\""), "{g}");
+        assert!(!g.contains("BOOT_IMAGE"), "{g}");
+    }
+
+    #[test]
     fn the_installed_command_line_drops_the_live_parts_and_keeps_the_hardening() {
         let line = installed_cmdline(&chik().live_cmdline);
-        for gone in ["boot=live", "components", "live-config.username=grt", "quiet"] {
+        for gone in ["boot=live", "components", "live-config.username=grt", "quiet", "BOOT_IMAGE", "/live/"] {
             assert!(!line.contains(gone), "{gone} should not survive: {line}");
         }
         for kept in [

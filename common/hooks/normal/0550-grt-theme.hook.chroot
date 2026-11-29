@@ -322,7 +322,13 @@ selection, entry selection, textview text selection, label selection {
 }
 *:selected, *:selected:focus,
 menuitem:hover, menu menuitem:hover, .menu menuitem:hover,
-row:selected, treeview.view:selected, iconview:selected, .view:selected {
+row:selected, treeview.view:selected, iconview:selected, .view:selected,
+/* With :focus too. Adwaita colours a focused view's selection with
+   .view:selected:focus, which outranks .view:selected: up to beta 6 a file
+   clicked in Thunar turned Adwaita blue, and gold only once the window lost
+   focus. These are as specific as Adwaita's or more, and come after it. */
+row:selected:focus, treeview.view:selected:focus, iconview:selected:focus,
+.view:selected:focus, flowbox flowboxchild:selected {
 	background-color: #5c4700;
 	color: #ffcc00;
 }

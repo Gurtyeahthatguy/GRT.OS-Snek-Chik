@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GRT live session settings
+Exec=/usr/libexec/grt/live-session
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

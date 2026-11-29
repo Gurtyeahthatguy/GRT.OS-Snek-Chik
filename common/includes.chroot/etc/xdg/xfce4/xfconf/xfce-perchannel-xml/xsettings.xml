@@ -9,4 +9,11 @@
     <property name="ThemeName" type="string" value="GRT"/>
     <property name="IconThemeName" type="string" value="GRT"/>
   </property>
+  <!-- This file replaces XFCE's own xsettings.xml, and with it the two lines
+       that put icons in menus and on buttons. GTK 3 defaults both to off: up to
+       beta 6 the Applications menu had no icons at all. -->
+  <property name="Gtk" type="empty">
+    <property name="MenuImages" type="bool" value="true"/>
+    <property name="ButtonImages" type="bool" value="true"/>
+  </property>
 </channel>

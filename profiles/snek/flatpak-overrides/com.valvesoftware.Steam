@@ -6,7 +6,10 @@
 # Steam must not see the user's documents. !host is the safety net behind !home.
 filesystems=!home;!host;~/Games;
 # GPU access only. Never devices=all, which would hand over input and USB too.
-devices=dri;
+# "!all" takes away what Steam's own manifest asks for, which is all: an
+# override that only says "dri" adds the GPU to everything and removes nothing.
+# Up to beta 6 it said only "dri", and inside the sandbox Steam saw all of /dev.
+devices=dri;!all;
 # Unavoidable, and this is exactly where OpSec ends. The user is told so on first launch.
 shared=network;ipc;
 sockets=x11;wayland;pulseaudio;

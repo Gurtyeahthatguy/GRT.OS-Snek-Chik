@@ -30,6 +30,20 @@ ADD='
   # GTK asks for udmabuf to share buffers with the GPU and does without it.
   # Refused, and not logged: a denial nobody acts on hides the ones that matter.
   deny /dev/udmabuf rw,
+  # The file dialog. It opens in the home folder: listing its names, not
+  # reading its files, so it opens there instead of on "Permission denied"
+  # (beta 6), and Documents and Downloads are a click away rather than a path
+  # to type. What is inside the other folders stays out of reach.
+  owner @{HOME}/ r,
+  # GIO reads the mount table to show disks in the dialog; it is world-readable.
+  /etc/fstab r,
+  # The dialog also reaches for its recent files, GTK'"'"'s settings database and
+  # a ~/.config/gtk-3.0 to keep bookmarks in. None of it is needed: refused,
+  # and not logged.
+  deny @{HOME}/.config/gtk-3.0/{,**} rw,
+  deny @{HOME}/.config/dconf/{,**} rw,
+  deny @{HOME}/.local/share/ r,
+  deny @{HOME}/.local/share/recently-used.xbel* rw,
 '
 
 mkdir -p "$ASIDE"

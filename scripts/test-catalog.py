@@ -598,7 +598,7 @@ def main():
         check(field("GRT-FLATPAK-FLATSEAL") == "1", "the installer's Flatseal is on Flathub, through the firewall",
               field("GRT-FLATPAK-FLATSEAL"))
         steam = field("GRT-FLATPAK-STEAM") or ""
-        check("!home" in steam and "devices=dri" in steam, "Steam's restrictions are in force", steam)
+        check("!home" in steam and "dri" in steam and "!all" in steam, "Steam's restrictions are in force: no home, the GPU and no other device", steam)
     # The installer, opened the way a person meets it
     check(field("GRT-PKEXEC") not in (None, "MISSING"), "pkexec is on the medium", field("GRT-PKEXEC"))
     check(field("GRT-AGENT") not in (None, "", "MISSING"), "an authentication agent is configured to start",

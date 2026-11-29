@@ -9,6 +9,16 @@
 # first start, the Tor Project's updater keeps it current, over Tor.
 set -eu
 
+# Said where the person is looking: started from the menu, stderr goes nowhere,
+# and beta 6 failed to unpack on a live session out of memory without a word —
+# no window, no message, nothing.
+fail() {
+	echo "grt-tor-browser: $*" >&2
+	command -v notify-send >/dev/null 2>&1 \
+		&& notify-send --app-name="Tor Browser" --icon=dialog-error "Tor Browser cannot start" "$*" || true
+	exit 1
+}
+
 share=/usr/share/grt-tor-browser
 data="${XDG_DATA_HOME:-$HOME/.local/share}/grt/tor-browser"
 start="$data/tor-browser/Browser/start-tor-browser"
@@ -17,11 +27,15 @@ if [ ! -x "$start" ]; then
 	set -- "$share"/tor-browser-linux-x86_64-*.tar.xz "$@"
 	tarball="$1"
 	shift
-	[ -r "$tarball" ] || { echo "grt-tor-browser: no tarball in $share" >&2; exit 1; }
+	[ -r "$tarball" ] || fail "no tarball in $share"
 	mkdir -p "$data"
+	# About 400 MB unpacked. A live session keeps it in memory, beside every
+	# program installed there, and runs out before a laptop with 4 GB does.
+	free_mb=$(df -Pm "$data" | awk 'NR == 2 { print $4 }')
+	[ "${free_mb:-0}" -ge 600 ] || fail "it needs about 600 MB free to unpack the first time, and $data has ${free_mb} MB. On a live system, memory is the disk: close programs, or install fewer of them."
 	tmp="$(mktemp -d "$data/.unpack.XXXXXX")"
 	trap 'rm -rf "$tmp"' EXIT
-	tar -C "$tmp" -xJf "$tarball"
+	tar -C "$tmp" -xJf "$tarball" || fail "unpacking it into $data failed, most likely for lack of space."
 
 	# Tor reaches its relays through this system's firewall, which lets HTTPS
 	# out to the internet and, on Snek, HTTP — and nothing else. Told so, tor
@@ -37,6 +51,23 @@ if [ ! -x "$start" ]; then
 	mv "$tmp/tor-browser" "$data/tor-browser"
 	rmdir "$tmp"
 	trap - EXIT
+fi
+
+# The torrc line alone does not survive: at its first start Tor Browser writes
+# its own torrc from its preferences, keeps ours as torrc.orig.1, and tor then
+# spends minutes on relays at 9001 that the firewall refuses — measured on beta
+# 6, stuck at "Establishing a Connection". The preference is what Tor Browser
+# writes the torrc from, so the setting goes there too. Every start, not only the
+# first: a copy unpacked by beta 6 and kept on a persistent stick lacks it.
+ports='443'
+[ "$(cat /etc/grt-os/profile 2>/dev/null)" = snek ] && ports='80,443'
+profile="$data/tor-browser/Browser/TorBrowser/Data/Browser/profile.default"
+mkdir -p "$profile"
+if ! grep -qs 'torbrowser.settings.firewall.enabled' "$profile/user.js"; then
+	{
+		echo 'user_pref("torbrowser.settings.firewall.enabled", true);'
+		printf 'user_pref("torbrowser.settings.firewall.allowed_ports", "%s");\n' "$ports"
+	} >> "$profile/user.js"
 fi
 
 cd "$data/tor-browser"

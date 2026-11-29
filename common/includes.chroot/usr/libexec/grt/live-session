@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Settings for the live session only; an installed system never runs this past
+# its first line.
+#
+# The live user has no password anyone was told: live-config sets Debian's
+# default, "live". A screen that locks by itself after a few idle minutes then
+# shuts out the person at the keyboard — beta 6 locked a tester out in the
+# middle of an installation — and protects nothing, because the password is
+# public. So the live session does not lock on its own, on idle or on suspend.
+# Locking by hand still works, and unlocks with "live" (the guide says so).
+# An installed system locks as before, with the password chosen in the
+# installer.
+grep -qw 'boot=live' /proc/cmdline || exit 0
+xfconf-query -c xfce4-screensaver -p /lock/enabled -n -t bool -s false
+xfconf-query -c xfce4-screensaver -p /lock/saver-activation/enabled -n -t bool -s false
+xfconf-query -c xfce4-screensaver -p /lock/sleep-activation -n -t bool -s false

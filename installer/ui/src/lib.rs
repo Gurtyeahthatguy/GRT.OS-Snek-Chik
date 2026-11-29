@@ -351,7 +351,9 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     css();
     let setup = Rc::new(RefCell::new(Setup {
         encrypt: w.branding.encrypt_by_default,
-        hostname: w.branding.profile.to_string(),
+        // The live system's own name, and the same on every GRT system: a
+        // default of "snek" or "chik" told every network which system it was.
+        hostname: "grt".to_string(),
         ..Setup::new(fw_profile(w.branding.profile))
     }));
 
@@ -390,10 +392,13 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         .vexpand(true)
         .build();
 
+    // Wrapped: a long line went off the right edge, and the last line of an
+    // installation — the one that says to detach the ISO — was cut in half.
     let log = gtk::TextView::builder()
         .editable(false)
         .monospace(true)
         .cursor_visible(false)
+        .wrap_mode(gtk::WrapMode::WordChar)
         .build();
 
     stack.add_named(&welcome_page(&w), Some("welcome"));
@@ -976,9 +981,13 @@ fn vpn_page(w: &Wizard, setup: Rc<RefCell<Setup>>, window: &gtk::ApplicationWind
         });
     }
 
+    // As tall as the providers when the window has room: a shorter scroller
+    // cut the last description in half at the default window size, and
+    // nothing said there was more below.
     p.append(
         &gtk::ScrolledWindow::builder()
             .vexpand(true)
+            .propagate_natural_height(true)
             .child(&list)
             .build(),
     );
@@ -1126,9 +1135,21 @@ fn target_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
         let discard = gtk::CheckButton::with_label(
             "Pass TRIM through to the disk (faster on SSDs, and reveals which blocks are in use)",
         );
-        let setup = setup.clone();
-        discard.connect_toggled(move |c| setup.borrow_mut().discard = c.is_active());
+        let setup2 = setup.clone();
+        discard.connect_toggled(move |c| setup2.borrow_mut().discard = c.is_active());
         p.append(&discard);
+        // TRIM through LUKS is the trade; without encryption there is nothing to
+        // pass it through, the setting changes nothing, and fstrim runs weekly
+        // anyway. Offered only when it means something.
+        discard.set_sensitive(enc.is_active());
+        let setup3 = setup.clone();
+        enc.connect_toggled(move |c| {
+            discard.set_sensitive(c.is_active());
+            if !c.is_active() {
+                discard.set_active(false);
+                setup3.borrow_mut().discard = false;
+            }
+        });
     }
 
     {
@@ -1211,7 +1232,8 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
     p.append(&mismatch);
     p.append(&body(
         "The host name is also what this machine announces on every network it \
-         joins.",
+         joins. The default, grt, is the same on every GRT system and says nothing \
+         about this one.",
     ));
 
     let s = setup.clone();
@@ -1354,6 +1376,7 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
         .editable(false)
         .monospace(true)
         .cursor_visible(false)
+        .wrap_mode(gtk::WrapMode::WordChar)
         .build();
     p.append(
         &gtk::ScrolledWindow::builder()

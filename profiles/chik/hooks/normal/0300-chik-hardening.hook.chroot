@@ -55,19 +55,24 @@ chmod 0755 /usr/libexec/grt/set-mor-bit
 systemctl enable grt-memory-overwrite.service
 
 # --- microphone muted at boot -------------------------------------------------
-cat > /usr/lib/systemd/system/grt-mute-mic.service <<'EOF'
+# Muted in PipeWire, from the session, once WirePlumber has a source to mute.
+# The first version ran amixer at boot: amixer is not in the image, and its
+# `|| true` hid that, so through beta 6 the microphone was never muted. It
+# would not have held anyway: WirePlumber sets the mixer itself when it starts.
+cat > /usr/lib/systemd/user/grt-mute-mic.service <<'EOF'
 [Unit]
-Description=Mute capture devices at boot
-After=sound.target
+Description=Mute the microphone at the start of the session
+After=wireplumber.service
+Wants=wireplumber.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'amixer -q set Capture nocap 2>/dev/null; amixer -q set Capture 0% 2>/dev/null; true'
+ExecStart=/bin/sh -c 'for i in $(seq 1 30); do wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 2>/dev/null && exit 0; sleep 1; done; exit 0'
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
 EOF
-systemctl enable grt-mute-mic.service
+systemctl --global enable grt-mute-mic.service
 
 # --- module loading closed after boot ------------------------------------------
 # kernel.modules_disabled=1 is one-way: nothing can load a module afterwards,

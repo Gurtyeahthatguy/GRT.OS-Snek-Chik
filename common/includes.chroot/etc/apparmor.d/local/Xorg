@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Added to Debian's Xorg profile by the GRT OS image. Three things the X server
+# asks for at every start of a live session and does without; refused before
+# this too, but logged, which made the guide's "no denials" test (P-36) fail on
+# a system nobody had touched. Refused here without a log line: a denial nobody
+# acts on hides the ones that matter.
+deny capability net_admin,
+deny /dev/udmabuf rw,
+deny /root/.cache/mesa_shader_cache{,_db}/{,**} rwk,

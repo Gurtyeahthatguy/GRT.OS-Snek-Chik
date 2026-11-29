@@ -77,6 +77,17 @@ wpasupplicant
 pipewire
 pipewire-pulse
 wireplumber
+# PipeWire and WirePlumber are user services started by socket activation, and
+# that needs the session bus as a systemd user service. Without this package the
+# bus came from dbus-launch, pipewire.socket failed with "Unit dbus.service not
+# found", and every image up to beta 6 had no sound at all — measured in the
+# full test of the guide, on both systems.
+dbus-user-session
+# The volume: an icon in the panel, and a mixer behind it. Chik mutes the
+# microphone at boot and the guide says to unmute it in the mixer; until this
+# there was no mixer.
+xfce4-pulseaudio-plugin
+pavucontrol
 
 # --- drawing icons ---
 # The SVG loader for gdk-pixbuf, which is how GTK draws any icon that is a
@@ -98,8 +109,29 @@ ca-certificates
 xdg-utils
 desktop-file-utils
 
+# --- removable media ---
+# A USB stick plugged in shows in Thunar and opens with a click. udisks2 mounts
+# it under /media/<user>/, which is where the GRT programs' profiles already let
+# a backup go; gvfs is how Thunar sees it. Nothing is mounted until clicked:
+# thunar-volman, which mounts on insertion, stays out. Before this the stick
+# appeared nowhere and the guide's own test (H-12) could not pass. On Chik a
+# stick still needs to be plugged in before boot: the module cannot load later.
+udisks2
+gvfs
+gvfs-daemons
+
+# --- the clock ---
+# NTP, through the port the firewall has always opened for it. Nothing set the
+# clock before this: right only if the hardware clock already was. On Chik it
+# starts working once a resolver is chosen.
+systemd-timesyncd
+
+# --- messages from scripts ---
+# notify-send, so a launcher that fails says so on screen.
+libnotify-bin
+
 # Deliberately absent:
-#   gvfs            — automounting daemons that watch removable media
+#   thunar-volman   — mounts whatever is plugged in, unasked
 #   xfce4-goodies   — a metapackage is the opposite of a curated list
 #   xterm           — a second terminal nobody asked for
 #   printing        — see hooks/normal/0100-strip-services.hook.chroot

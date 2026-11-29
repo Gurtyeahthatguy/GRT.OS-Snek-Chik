@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Documents and Downloads in every new home, the live one included.
+#
+# They are the two folders the GRT programs' AppArmor profiles let them save
+# to. The live user's home had neither: a program could save nowhere until
+# someone thought of making the folder first.
+set -eu
+mkdir -p /etc/skel/Documents /etc/skel/Downloads
