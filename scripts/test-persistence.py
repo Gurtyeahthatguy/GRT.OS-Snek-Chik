@@ -249,7 +249,9 @@ def main():
                                  capture_output=True, text=True).stdout
         part_no = None
         for line in listing.splitlines():
-            fields = line.split()
+            # From the right: the device is the image's path, and the repository's
+            # path has a space in it.
+            fields = line.rsplit(None, 1)
             if len(fields) == 2 and fields[1].isdigit() and int(fields[1]) == start:
                 m = re.search(r"(\d+)$", fields[0])
                 if m:
