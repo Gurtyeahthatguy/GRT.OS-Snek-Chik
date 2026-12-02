@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!-- SPDX-License-Identifier: MIT
-     XFCE's own default panel (/etc/xdg/xfce4/panel/default.xml, trixie), with one
-     addition: the volume, plugin-19, beside the tray. Until the Full Beta there
-     was no sound to set and no way to set it. Its keyboard shortcuts make the
-     laptop's volume keys work (test H-08). -->
+     XFCE's own default panel (/etc/xdg/xfce4/panel/default.xml, trixie), with two
+     additions beside the tray. The volume, plugin-19: until the Full Beta there
+     was no sound to set and no way to set it; its keyboard shortcuts make the
+     laptop's volume keys work (test H-08). The keyboard layout, plugin-20, as
+     text: with two layouts set, clicking it is the way from one to the other
+     (test H-11). -->
 <channel name="xfce4-panel" version="1.0">
   <property name="configver" type="int" value="2"/>
   <property name="panels" type="array">
@@ -24,6 +26,7 @@
         <value type="int" value="4"/>
         <value type="int" value="5"/>
         <value type="int" value="6"/>
+        <value type="int" value="20"/>
         <value type="int" value="19"/>
         <value type="int" value="7"/>
         <value type="int" value="8"/>
@@ -64,6 +67,10 @@
     </property>
     <property name="plugin-6" type="string" value="systray">
         <property name="square-icons" type="bool" value="true"/>
+    </property>
+    <property name="plugin-20" type="string" value="xkb">
+      <property name="display-type" type="uint" value="1"/>
+      <property name="group-policy" type="uint" value="0"/>
     </property>
     <property name="plugin-19" type="string" value="pulseaudio">
       <property name="enable-keyboard-shortcuts" type="bool" value="true"/>

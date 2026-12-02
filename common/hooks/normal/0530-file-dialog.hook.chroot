@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The GTK 3 file dialog fits on a laptop's screen.
+#
+# With no size remembered, GTK sizes its file dialog from the font: about
+# 1100 x 855 pixels at the default one, whatever the screen. On a 1366 x 768 or
+# 1280 x 800 laptop its Open and Save buttons are below the bottom edge — the
+# Full Beta's own test met it in every GRT program. Elsewhere the dialog is
+# resized once and remembers, in dconf; a GRT program is refused dconf by its
+# AppArmor profile, so it never remembers and always opens too tall.
+#
+# 90_grt-file-chooser.gschema.override gives it a default that fits. GTK takes
+# a stored size only together with a stored position (both not negative), so
+# both are set; the position only satisfies that test, and the dialog is still
+# placed over its window. Compiled here: the override arrives with
+# includes.chroot, after the packages' own triggers have run.
+set -eu
+schemas=/usr/share/glib-2.0/schemas
+compile=/usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas
+[ -f "$schemas/90_grt-file-chooser.gschema.override" ] \
+	|| { echo "E: the file dialog override is missing" >&2; exit 1; }
+[ -f "$schemas/org.gtk.Settings.FileChooser.gschema.xml" ] \
+	|| { echo "E: GTK 3's file chooser schema is missing; nothing to override" >&2; exit 1; }
+# --strict: an override with a mistake in it is otherwise skipped with a
+# warning, and the dialog stays too tall without a word.
+"$compile" --strict "$schemas"
+echo "I: the GTK 3 file dialog opens at 820 x 560"

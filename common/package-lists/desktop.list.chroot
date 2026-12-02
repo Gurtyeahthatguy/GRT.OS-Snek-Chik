@@ -88,6 +88,11 @@ dbus-user-session
 # there was no mixer.
 xfce4-pulseaudio-plugin
 pavucontrol
+# The keyboard layout, in the panel: its name, and a click to change it. XFCE's
+# keyboard settings add a second layout after the first and leave the first in
+# use, with no way to switch to the other — measured in the Full Beta's test:
+# Italian added, English still typed.
+xfce4-xkb-plugin
 
 # --- drawing icons ---
 # The SVG loader for gdk-pixbuf, which is how GTK draws any icon that is a

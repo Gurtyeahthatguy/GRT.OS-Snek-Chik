@@ -6,29 +6,37 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `2289290e01610d241cb44251c7ef982ebec528e1f9b587bceb00007be5c89056` |
-| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `679fa45af1b50f91acbca0a5bc602e5673a6a7d2a339c5e6a48a83a0dc0c21b6` |
+| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `9d4342b0ffc6ada4c8017704d90092bb3b04efc4dfa6c87243d9323b8cf9c3af` |
+| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `06f98f159c7400be0366873c5ac43dd4e5caf86e8f09abd4b3758800b85179bc` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
 
 **What changed in the Full Beta: everything a complete run of this list found.** Before
 publishing, every test below was done by hand on both systems in virtual machines, as a tester
-would, not only by the automated tests. That found eighteen problems the automated tests had
-missed. The ones in the system are fixed:
+would, not only by the automated tests — twice. That found twenty-six problems the automated
+tests had missed. The ones in the system are fixed:
 
 - **Tor Browser connects.** In beta 6 it stayed on "Establishing a Connection": at its first
   start it dropped the firewall setting it had been given (P-04, P-05).
 - **Sound works**, and there is a volume icon in the panel with a mixer behind it. In beta 6
   there was no sound at all on either system (H-04, H-05). (Chik) The microphone is now really
-  muted at boot; in beta 6 it was not.
+  muted at boot, also at the first login of a new account on an installed system; in beta 6 it
+  was not.
 - **The live session no longer locks itself.** Beta 6 locked the screen after a few idle
   minutes, even in the middle of an installation, with a password nobody had been told (L-07).
 - **A USB stick shows in the file manager** and opens with a click (H-12; on Chik, plugged in
   before boot).
 - **The clock is set from the network** (L-11). Nothing set it before.
-- **The GRT programs' Open and Save dialogs** open without an error, and Documents and Downloads
-  exist in every home (P-20).
+- **The GRT programs' Open and Save dialogs** open on Documents, where the programs may save,
+  and fit on a laptop's screen. Before, the first save went to the home folder and was refused
+  (GRT Graphs said nothing and kept nothing), and the dialog's Save button was below the bottom
+  edge of a 1366 × 768 screen (P-20). The programs are under Office in the menu, not Other.
+- **A second keyboard layout can be used**: its name is in the panel, and a click switches
+  (H-11). Before, adding one left the first in use with no way to change.
+- **(Chik) apt updates in two seconds.** It also tried plain HTTP, which Chik's firewall
+  refuses, and ended in "Some index files failed to download" (9-14). Both systems now fetch
+  from Debian over HTTPS only.
 - **Steam gets the GPU and no other device** (10-01). Its restriction took away nothing in
   beta 6.
 - The Applications menu has icons again (K-01), a file selected in Thunar is gold rather than
@@ -135,7 +143,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | H-08 | Brightness and volume keys | Work |
 | H-09 | External monitor / projector | Detected; mirroring and extending work |
 | H-10 | Touchpad: click, tap, two-finger scroll | Works |
-| H-11 | Keyboard layout: change it in XFCE settings and type accented letters (è, à, ñ…) | Works |
+| H-11 | Keyboard layout: add yours in XFCE settings (Keyboard → Layout), click the layout's name in the panel (`us`) until it shows yours, and type accented letters (è, à, ñ…) | Works. The panel shows the layout in use |
 | H-12 | USB stick plugged in **after** boot | (Snek) appears under Devices in the file manager; one click opens it. (Chik) see H-13: plugged in after boot it does not work, by design; plugged in **before** boot it appears the same way |
 | H-13 | (Chik) A USB Wi-Fi dongle or other device needing a driver, plugged in **after** boot | **Does not work, by design** (module loading is closed after boot). Plugged in before boot, it works |
 | H-14 | Suspend (close the lid) and resume | Resumes. Installed system: asks your password. Live system: no lock |
@@ -221,7 +229,7 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-17 | **GRT Grid**: spreadsheet with formulas, save, reopen | Works |
 | P-18 | **GRT Tables**: create a table, add rows, reopen | Works |
 | P-19 | **GRT Bible**: read, search, add a note and a highlight | Works with no network |
-| P-20 | Any GRT program: File → Open / Save as… | The file dialog opens on your home folder with no error; Documents and Downloads open with a double click and you can pick and save files there. Other folders are refused, by design |
+| P-20 | Any GRT program started from the menu: File → Open / Save as… | The file dialog opens on Documents, fits on the screen with its buttons visible, and saving there works. Downloads works too. The home folder itself, Desktop and other folders are refused, by design: the program says "Save failed" (GRT Graphs does not yet, see Known gaps) |
 | P-21 | **GRT Sentry**: scan a folder | Scans; the process/socket monitor shows data |
 | P-22 | Sentry with VirusTotal enabled in the installer and an API key | Hash lookups work; `/etc/nftables.d/50-sentry-vt-output.nft` exists; the key is **not** in `/etc/grt-os/install.yaml` |
 | P-23 | **ClamAV**: after install, connect to the internet and wait a few minutes | `ls /var/lib/clamav` shows `main.cvd` and `daily.cvd` |
@@ -325,7 +333,7 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 
 | ID | Test | Expected |
 |---|---|---|
-| 11-01 | Tor Browser: menu → Help → About | Checks for updates and updates itself |
+| 11-01 | Tor Browser: menu → Help → About | Checks for updates and updates itself. On a live system the update is unpacked in memory: with many programs installed there it runs out of room and fails, and the menu keeps offering "Restart to update". Installed, it works |
 | 11-02 | Mullvad Browser: same | Updates itself |
 | 11-03 | Firefox ESR / Brave | Updated by `sudo apt upgrade` |
 
@@ -337,6 +345,9 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 - OCR in GRT Read fails ("Recognise text failed: NetworkError"). Fixed in the GRT programs'
   next release.
 - The GRT programs are drawn in their own palettes, not yet in yellow and black.
+- GRT Graphs says nothing when a save is refused (a folder other than Documents or Downloads):
+  the drawing stays unsaved without a message. The other GRT programs say "Save failed". Fixed
+  in the GRT programs' next release.
 - No printing, by design: the print service is removed from both systems.
 - The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.

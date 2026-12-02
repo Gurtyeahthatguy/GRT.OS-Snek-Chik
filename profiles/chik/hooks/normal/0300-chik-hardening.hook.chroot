@@ -59,6 +59,34 @@ systemctl enable grt-memory-overwrite.service
 # The first version ran amixer at boot: amixer is not in the image, and its
 # `|| true` hid that, so through beta 6 the microphone was never muted. It
 # would not have held anyway: WirePlumber sets the mixer itself when it starts.
+#
+# Muting once is not enough either. At the first login of a new account the
+# Full Beta muted the source a second after WirePlumber started, and the
+# microphone was live a minute later: WirePlumber was still setting up the
+# card, and setting up its route put the mute back to off. Measured on an
+# installed Chik; at later logins the race went the other way. So it watches:
+# muted again whenever it is found unmuted, until it has stayed muted for ten
+# seconds in a row, for at most a minute. Someone who unmutes it after that
+# keeps their choice.
+cat > /usr/libexec/grt/mute-mic <<'EOF'
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Mutes the default microphone and keeps it muted while the session settles.
+held=0
+i=0
+while [ "$i" -lt 60 ] && [ "$held" -lt 10 ]; do
+	i=$((i + 1))
+	state=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)
+	case "$state" in
+		*MUTED*) held=$((held + 1)) ;;
+		Volume:*) held=0; wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 2>/dev/null ;;
+		*) held=0 ;;
+	esac
+	sleep 1
+done
+exit 0
+EOF
+chmod 0755 /usr/libexec/grt/mute-mic
 cat > /usr/lib/systemd/user/grt-mute-mic.service <<'EOF'
 [Unit]
 Description=Mute the microphone at the start of the session
@@ -66,8 +94,10 @@ After=wireplumber.service
 Wants=wireplumber.service
 
 [Service]
-Type=oneshot
-ExecStart=/bin/sh -c 'for i in $(seq 1 30); do wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 2>/dev/null && exit 0; sleep 1; done; exit 0'
+# exec, not oneshot: it watches for up to a minute, and nothing in the session
+# should wait for it.
+Type=exec
+ExecStart=/usr/libexec/grt/mute-mic
 
 [Install]
 WantedBy=default.target

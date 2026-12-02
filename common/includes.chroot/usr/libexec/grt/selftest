@@ -294,6 +294,42 @@ for entry in /usr/share/applications/grt-*.desktop /etc/xdg/autostart/grt-*.desk
 	exec_ok=$((exec_ok+1))
 	unset prog
 done
+# Every plugin the panel is set up with is installed. A missing one is left out
+# of the panel without a word: the volume and the keyboard layout would simply
+# not be there.
+panel_xml=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+panel_missing=""
+for plugin in $(sed -n 's|.*name="plugin-[0-9]*" type="string" value="\([a-z0-9-]*\)".*|\1|p' "$panel_xml" 2>/dev/null | sort -u); do
+	[ -f "/usr/share/xfce4/panel/plugins/$plugin.desktop" ] || panel_missing="$panel_missing $plugin"
+done
+if [ -r "$panel_xml" ] && [ -z "$panel_missing" ]; then
+	ok "every panel plugin is installed"
+else
+	bad "panel" "plugins named in the panel and not installed:${panel_missing:- (no panel file)}"
+fi
+
+# The GRT programs confined to Documents and Downloads start there, or their
+# file dialog opens on the home folder and the first save is refused. Each
+# entry 0510-grt-profiles diverts has its rewritten one in place — read from
+# dpkg's diversions, which exist before the program is installed.
+indocs=0; indocs_bad=""
+diverted=$(LC_ALL=C dpkg-divert --list 2>/dev/null | sed -n 's|^diversion of \(/usr/share/applications/.*\.desktop\) to /usr/share/grt/desktop-packaged/.*|\1|p')
+while IFS= read -r entry; do
+	[ -n "$entry" ] || continue
+	if grep -q '^Exec=/usr/libexec/grt/in-documents ' "$entry" && grep -q '^TryExec=grt-' "$entry"; then
+		indocs=$((indocs+1))
+	else
+		indocs_bad="$indocs_bad '$(basename "$entry")'"
+	fi
+done <<EOF
+$diverted
+EOF
+if [ "$indocs" -gt 0 ] && [ -z "$indocs_bad" ] && [ -x /usr/libexec/grt/in-documents ]; then
+	ok "$indocs GRT program(s) start in Documents, where they may save"
+else
+	bad "menu entries" "not started in Documents:${indocs_bad:- none found}"
+fi
+
 if [ -z "$exec_bad" ]; then
 	ok "all $exec_ok GRT menu entries run a program this system has"
 else
@@ -391,6 +427,21 @@ pool_n=$(find /usr/share/grt/pool -maxdepth 1 -name "*.deb" 2>/dev/null | wc -l)
 grep -rqs "file:/usr/share/grt/pool" /etc/apt/sources.list.d/ \
 	&& ok "pool is an apt source" \
 	|| bad "pool" "the pool is not in apt sources; installing offline will fail"
+
+# Debian's sources: HTTPS, binaries, once. live-build wrote plain HTTP with
+# deb-src beside it; on Chik, which has no port 80, apt update hung on it.
+apt_plain=$(grep -rhsE '^[[:space:]]*(deb|deb-src|URIs:)[^#]*http://' /etc/apt/sources.list /etc/apt/sources.list.d/ | head -1)
+apt_src=$(grep -rhsE '^[[:space:]]*deb-src[[:space:]]|^Types:.*deb-src' /etc/apt/sources.list /etc/apt/sources.list.d/ | head -1)
+apt_https=$(grep -rhsE '^[[:space:]]*deb[[:space:]]+https://' /etc/apt/sources.list /etc/apt/sources.list.d/ | wc -l)
+if [ -z "$apt_plain" ] && [ -z "$apt_src" ] && [ "$apt_https" -gt 0 ]; then
+	ok "Debian sources: $apt_https HTTPS line(s), no plain HTTP, no deb-src"
+else
+	bad "apt sources" "plain HTTP: ${apt_plain:-none}; deb-src: ${apt_src:-none}; HTTPS lines: $apt_https"
+fi
+dup=$(grep -rhsE '^[[:space:]]*deb[[:space:]]' /etc/apt/sources.list /etc/apt/sources.list.d/ | sort | uniq -d | head -1)
+[ -z "$dup" ] \
+	&& ok "no apt source listed twice" \
+	|| bad "apt sources" "listed twice: $dup"
 
 # Being an apt source is not the same as being installable. The image ships no
 # apt lists, so without reading the pool index first apt answers "Unable to

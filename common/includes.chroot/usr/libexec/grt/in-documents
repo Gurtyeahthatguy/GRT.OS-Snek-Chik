@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Starts a GRT program from inside the Documents folder.
+#
+# A GRT program may write only in Documents and Downloads: its AppArmor profile
+# says so. Its file dialog, asked to save "document.grt" with no folder, opens
+# in the directory the program was started from, and from the menu that is the
+# home folder, where the profile refuses the write. In the Full Beta every first
+# save there failed: GRT Paper said "Permission denied", GRT Graphs said
+# nothing and kept nothing. Started here, the dialog opens on a folder the
+# program can write to. The menu entries call this (0510-grt-profiles).
+[ -d "$HOME/Documents" ] || mkdir -p "$HOME/Documents" 2>/dev/null
+cd "$HOME/Documents" 2>/dev/null || cd "$HOME" 2>/dev/null || :
+exec "$@"

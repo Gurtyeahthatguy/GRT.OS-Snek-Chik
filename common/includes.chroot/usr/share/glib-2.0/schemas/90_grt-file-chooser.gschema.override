@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+# The GTK 3 file dialog's size, until someone resizes it. See
+# hooks/normal/0530-file-dialog.hook.chroot.
+[org.gtk.Settings.FileChooser]
+window-size=(820, 560)
+window-position=(0, 0)

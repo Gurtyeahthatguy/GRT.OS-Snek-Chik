@@ -54,8 +54,10 @@ ADD='
   deny @{HOME}/.xsession-errors* r,
 '
 
-mkdir -p "$ASIDE"
+DESKTOP_ASIDE=/usr/share/grt/desktop-packaged
+mkdir -p "$ASIDE" "$DESKTOP_ASIDE"
 n=0
+d=0
 for deb in "$POOL"/grt-*.deb; do
 	[ -f "$deb" ] || continue
 	tmp=$(mktemp -d)
@@ -74,8 +76,35 @@ for deb in "$POOL"/grt-*.deb; do
 		apparmor_parser -Q -K "$target" >/dev/null \
 			|| { echo "E: $name does not parse with the GRT addition" >&2; exit 1; }
 		n=$((n + 1))
+		# A program confined to Documents and Downloads is started from its
+		# menu entry inside Documents, so its file dialog opens where it may
+		# write (see /usr/libexec/grt/in-documents). Same diversion as the
+		# profile: the packaged entry goes aside, this one takes its place.
+		grep -q 'XDG_DOCUMENTS_DIR' "$prof" || continue
+		for entry in "$tmp"/usr/share/applications/*.desktop; do
+			[ -f "$entry" ] || continue
+			grep -q "^Exec=${name#usr.bin.}\( \|\$\)" "$entry" || continue
+			ename=$(basename "$entry")
+			dpkg-divert --quiet --package grt-os --add --rename \
+				--divert "$DESKTOP_ASIDE/$ename" "/usr/share/applications/$ename"
+			# TryExec: the entry is in the image from the start and the
+			# program arrives only when installed. Until then the menu hides it.
+			# Categories: the GRT programs 0.5.0 ship it empty, and the menu put
+			# all eight office programs under "Other". An empty one becomes
+			# Office; one the program sets (GRT Bible: Education) is kept.
+			sed -e 's|^Exec=|Exec=/usr/libexec/grt/in-documents |' \
+				-e '/^TryExec=/d' \
+				-e 's/^Categories=[[:space:]]*$/Categories=Office;/' \
+				-e "/^\[Desktop Entry\]/a TryExec=${name#usr.bin.}" \
+				"$entry" > "/usr/share/applications/$ename"
+			grep -q '^Exec=/usr/libexec/grt/in-documents ' "/usr/share/applications/$ename" \
+				|| { echo "E: $ename was not rewritten" >&2; exit 1; }
+			d=$((d + 1))
+		done
 	done
 	rm -rf "$tmp"
 done
 [ "$n" -gt 0 ] || { echo "E: no GRT profile found in $POOL" >&2; exit 1; }
 echo "I: $n GRT profile(s) carried with the image's addition; the packaged ones divert to $ASIDE"
+[ "$d" -gt 0 ] || { echo "E: no GRT menu entry was set to start in Documents" >&2; exit 1; }
+echo "I: $d GRT menu entr(y/ies) start in Documents; the packaged ones divert to $DESKTOP_ASIDE"

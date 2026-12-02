@@ -1291,10 +1291,19 @@ fn persistence_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
         Ok(s) => s,
     };
     if let Some(part) = &stick.existing {
-        p.append(&body(&format!(
-            "This stick already has a persistence volume, {part}. To use it, choose \
-             \"Start with encrypted persistence\" at the boot menu."
-        )));
+        // Said differently from inside it: beta testing found the page telling
+        // someone already running on the volume to go and choose it at boot.
+        p.append(&body(&if persistence::in_use_here() {
+            format!(
+                "This session is running on this stick's persistence volume, {part}: \
+                 your home folder is kept. There is nothing to set up."
+            )
+        } else {
+            format!(
+                "This stick already has a persistence volume, {part}. To use it, choose \
+                 \"Start with encrypted persistence\" at the boot menu."
+            )
+        }));
         return p;
     }
 

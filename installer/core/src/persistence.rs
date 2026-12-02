@@ -112,6 +112,20 @@ impl std::fmt::Display for Unavailable {
     }
 }
 
+/// Whether this session is running on its persistence volume: live-boot
+/// mounts it under /run/live/persistence/. Read from /proc/self/mounts.
+pub fn in_use(mounts: &str) -> bool {
+    mounts
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(1))
+        .any(|target| target.starts_with("/run/live/persistence/"))
+}
+
+/// The same, for this machine.
+pub fn in_use_here() -> bool {
+    std::fs::read_to_string("/proc/self/mounts").map(|m| in_use(&m)).unwrap_or(false)
+}
+
 /// The free space after the last partition, aligned, as (start sector, bytes).
 fn free_after(disk: &Node) -> Option<(u64, u64)> {
     let end = disk
@@ -359,6 +373,17 @@ pub fn run_cli(passphrase_file: Option<&std::path::Path>, execute: bool) -> bool
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_session_on_its_persistence_volume_knows_it() {
+        let on = "/dev/loop0 /run/live/rootfs/filesystem.squashfs squashfs ro 0 0\n\
+                  /dev/mapper/sda3 /run/live/persistence/sda3 ext4 rw,noatime 0 0\n";
+        let off = "/dev/loop0 /run/live/rootfs/filesystem.squashfs squashfs ro 0 0\n\
+                   tmpfs /run/live/overlay tmpfs rw 0 0\n";
+        assert!(super::in_use(on));
+        assert!(!super::in_use(off));
+        assert!(!super::in_use(""));
+    }
+
     use super::*;
 
     const GIB: u64 = 1024 * 1024 * 1024;

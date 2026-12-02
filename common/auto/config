@@ -62,6 +62,11 @@ lb config noauto \
 	--source false \
 	--apt-indices false \
 	--apt-recommends false \
+	--apt-source-archives false \
+	--mirror-binary https://deb.debian.org/debian/ \
+	--parent-mirror-binary https://deb.debian.org/debian/ \
+	--mirror-binary-security https://security.debian.org/debian-security/ \
+	--parent-mirror-binary-security https://security.debian.org/debian-security/ \
 	--updates true \
 	--security true \
 	--backports false \
@@ -70,6 +75,15 @@ lb config noauto \
 	--iso-volume "${GRT_NAME}" \
 	--bootappend-live "boot=live components quiet ${GRT_BOOTAPPEND}" \
 	"${@}"
+
+# The binary mirrors are the sources.list the system keeps, live and installed.
+# live-build's own default is plain HTTP, with every deb-src line enabled: on
+# Chik, whose firewall has no port 80, apt update waited 40 seconds and ended in
+# "Some index files failed to download", beside the HTTPS copy of the same
+# sources Chik carried in sources.list.d; on Snek every update fetched the
+# source indices too, which nothing here uses. One list, HTTPS, binaries only,
+# for both systems. Package signatures already make plaintext safe against
+# tampering; HTTPS also hides which packages are fetched.
 
 # Recommends are off. The package lists already claimed this in their comments
 # while the build still had them on — the list read as curated and was not. If a

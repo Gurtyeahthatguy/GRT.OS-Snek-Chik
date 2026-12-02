@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Replaces the shared file. Chik allows no plaintext on the wire.
 #
-# Port 80 is gone, which means APT must speak HTTPS — see
-# includes.chroot/etc/apt/sources.list.d/debian.sources.
+# Port 80 is gone, which means APT must speak HTTPS — see the binary mirrors in
+# common/auto/config.
 #
 # There is no DNS rule at all until a resolver is chosen in the installer, which
 # writes 20-dns-output.nft: DNS over TLS, from systemd-resolved alone, to the
