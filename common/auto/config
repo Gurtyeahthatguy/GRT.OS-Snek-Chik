@@ -43,7 +43,12 @@ esac
 # live-config names the account. Without this the session is "Debian Live user",
 # which is the single most visible piece of someone else's branding on the
 # system, and it also decides the home directory that persistence unions.
-GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none apparmor=1 security=apparmor live-config.username=grt live-config.user-fullname=GRT"
+#
+# And its groups: live-config's default list names powerdev, scanner, bluetooth
+# and debian-tor, which these images do not have, and every live boot logged
+# four "The group ... does not exist" errors for a tester's
+# `journalctl -p err` to find. These are the groups it was put in anyway.
+GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none apparmor=1 security=apparmor live-config.username=grt live-config.user-fullname=GRT live-config.user-default-groups=audio,cdrom,dip,floppy,video,plugdev,netdev"
 GRT_BOOTAPPEND="${GRT_BOOTAPPEND_COMMON} ${GRT_BOOTAPPEND_EXTRA:-}"
 
 lb config noauto \

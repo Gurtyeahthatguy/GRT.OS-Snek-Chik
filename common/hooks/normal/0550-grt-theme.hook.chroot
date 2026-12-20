@@ -312,6 +312,16 @@ cat > "$T/gtk-3.0/gtk.css" <<'EOF'
    theme written from nothing is a theme that breaks on the next GTK. */
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
 
+/* The selection colours by name, for programs that look them up instead of
+   being styled: Thunar 4.20 draws a selected file's rounded background itself,
+   in theme_selected_bg_color, and makes the view's own selection transparent.
+   Adwaita names its blue there, and no rule below could reach it: a file
+   clicked in Thunar stayed blue through the first Full Beta. */
+@define-color theme_selected_bg_color #5c4700;
+@define-color theme_selected_fg_color #ffcc00;
+@define-color theme_unfocused_selected_bg_color #5c4700;
+@define-color theme_unfocused_selected_fg_color #ffcc00;
+
 /* Selected text is black on yellow. A selected row, a selected file or a
    hovered menu item is not: it carries an icon, and the icons are yellow — on
    a yellow row the home folder in Thunar's sidebar vanished. Those are yellow
@@ -330,6 +340,14 @@ row:selected, treeview.view:selected, iconview:selected, .view:selected,
 row:selected:focus, treeview.view:selected:focus, iconview:selected:focus,
 .view:selected:focus, flowbox flowboxchild:selected {
 	background-color: #5c4700;
+	color: #ffcc00;
+}
+/* The panel's volume and keyboard layout in yellow, like the network icon
+   beside them. Both draw in the text colour, white: the volume is a symbolic
+   icon and the layout a word. The panel names each plugin "<name>-<id>", and
+   xfce4-panel.xml gives the layout id 20. */
+#pulseaudio-button, #pulseaudio-button image,
+#xkb-20, #xkb-20 * {
 	color: #ffcc00;
 }
 /* A window that draws its own title bar never gets xfwm4's title font: the

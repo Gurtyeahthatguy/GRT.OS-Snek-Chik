@@ -308,6 +308,16 @@ else
 	bad "panel" "plugins named in the panel and not installed:${panel_missing:- (no panel file)}"
 fi
 
+# On a live system, live-config puts its user only in groups that exist. Its
+# default list named four this image does not have, and each boot logged an
+# error for each of them.
+if grep -qw 'boot=live' /proc/cmdline; then
+	nogroup=$(journalctl -b -o cat 2>/dev/null | grep -c "The group .* does not exist" || true)
+	[ "${nogroup:-0}" -eq 0 ] \
+		&& ok "the live user was added to no group that is missing" \
+		|| bad "live user" "$nogroup 'group does not exist' error(s) at this boot"
+fi
+
 # The GRT programs confined to Documents and Downloads start there, or their
 # file dialog opens on the home folder and the first save is refused. Each
 # entry 0510-grt-profiles diverts has its rewritten one in place — read from

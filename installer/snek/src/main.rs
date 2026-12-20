@@ -99,6 +99,7 @@ fn main() -> std::process::ExitCode {
             "--persistence" => persistence = true,
             "--user" => unattended.user = args.next().unwrap_or_default(),
             "--hostname" => unattended.hostname = args.next().unwrap_or_default(),
+            "--timezone" => unattended.timezone = args.next().unwrap_or_default(),
             "--password-file" => unattended.password_file = args.next().map(Into::into),
             "--passphrase-file" => unattended.passphrase_file = args.next().map(Into::into),
             "--encrypt" => unattended.encrypt = true,
@@ -114,7 +115,7 @@ fn main() -> std::process::ExitCode {
             "--page" => page = args.next(),
             "--help" | "-h" => {
                 println!("usage: grt-software [--text|--gui] [--screenshot FILE [--page NAME]] [MANIFEST]");
-                println!("       grt-software --install-to DISK --user NAME --hostname NAME --password-file FILE");
+                println!("       grt-software --install-to DISK --user NAME --hostname NAME [--timezone ZONE] --password-file FILE");
                 println!("                    [--passphrase-file FILE] [--encrypt|--no-encrypt] [--discard] [--execute]");
                 println!("       grt-software [--dns quad9|mullvad|cloudflare|vpn|network|custom [--dns-servers 'ADDR#NAME…']]");
                 println!("                    [--vpn-import FILE [--vpn-provider ID] [--kill-switch|--no-kill-switch] | --vpn-remove]");

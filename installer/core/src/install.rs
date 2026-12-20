@@ -275,6 +275,7 @@ mod tests {
             discard: false,
             hostname: "chik".into(),
             username: "grt".into(),
+            timezone: String::new(),
             live_cmdline: "boot=live components apparmor=1".into(),
         }
     }

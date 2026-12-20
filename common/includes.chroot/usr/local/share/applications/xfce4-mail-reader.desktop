@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Removes XFCE's "Mail Reader" from the Applications menu. It opens the mail
+# client chosen as preferred, and neither system has one to offer: clicking it
+# brought up a chooser with nothing to choose. Hidden=true is the desktop entry
+# specification's way of saying the entry it overrides does not exist; this
+# directory comes before /usr/share in XDG_DATA_DIRS, so this file wins.
+[Desktop Entry]
+Type=Application
+Name=Mail Reader
+Exec=exo-open --launch MailReader %u
+Hidden=true

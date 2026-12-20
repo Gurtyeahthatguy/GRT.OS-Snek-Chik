@@ -84,12 +84,62 @@ pub struct Layout {
     pub discard: bool,
     pub hostname: String,
     pub username: String,
+    /// The installed system's time zone, as a name under /usr/share/zoneinfo
+    /// ("Europe/Rome"). Empty means UTC. The live system always runs on UTC:
+    /// it says nothing about where the machine is. An installed one is asked,
+    /// because up to the Full Beta it was UTC too, and the panel clock in Italy
+    /// was an hour behind.
+    pub timezone: String,
     /// The kernel command line of the system being installed, which is not the
     /// one that is running — see `installed_cmdline`.
     pub live_cmdline: String,
 }
 
+/// UTC, the time zone of the live system and of an installation that chose none.
+pub const UTC: &str = "Etc/UTC";
+
+/// Whether a time zone name is one this installer will write.
+///
+/// The name ends up in a shell line and a symlink, so it is held to the shape
+/// tzdata's names have: parts of letters, digits, `_`, `+` and `-`, joined by
+/// `/`, none of them `.` or `..`. Whether the zone exists is checked against
+/// the installed system's own /usr/share/zoneinfo when the step runs.
+pub fn timezone_is_valid(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.split('/').all(|part| {
+            !part.is_empty()
+                && part.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && part.chars().all(|c| c.is_ascii_alphanumeric() || "_+-".contains(c))
+        })
+}
+
+/// The time zones to offer: tzdata's own list of zones, one per region that
+/// has kept its own clock since 1970, sorted, with UTC first.
+pub fn timezones() -> Vec<String> {
+    let mut zones: Vec<String> = std::fs::read_to_string("/usr/share/zoneinfo/zone1970.tab")
+        .unwrap_or_default()
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split('\t').nth(2))
+        .filter(|z| timezone_is_valid(z))
+        .map(str::to_string)
+        .collect();
+    zones.sort();
+    zones.dedup();
+    zones.insert(0, UTC.to_string());
+    zones
+}
+
 impl Layout {
+    /// The time zone to write: the one chosen, or UTC.
+    pub fn timezone(&self) -> &str {
+        match self.timezone.trim() {
+            "" => UTC,
+            tz => tz,
+        }
+    }
+
     pub fn esp_partition(&self) -> String {
         partition(&self.disk, 1)
     }
@@ -342,6 +392,9 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
     if layout.hostname.trim().is_empty() {
         return Err(Error::Incomplete("the system needs a host name"));
     }
+    if !timezone_is_valid(layout.timezone()) {
+        return Err(Error::Incomplete("the time zone is not a name from /usr/share/zoneinfo"));
+    }
 
     let d = &layout.disk;
     let esp = layout.esp_partition();
@@ -509,6 +562,21 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
               announces on every network it joins."
             .into(),
     });
+    let tz = layout.timezone();
+    s.push(Step::run(
+        format!(
+            "test -f {MOUNT}/usr/share/zoneinfo/{tz} && \
+             ln -sfn /usr/share/zoneinfo/{tz} {MOUNT}/etc/localtime"
+        ),
+        "The time zone of the installed system: its clock, the panel's and every \
+         file's time. The live system it was copied from runs on UTC.",
+    ));
+    s.push(Step::Write {
+        path: format!("{MOUNT}/etc/timezone"),
+        body: format!("{tz}\n"),
+        mode: 0o644,
+        why: "The same name, where Debian's tools read it.".into(),
+    });
     s.push(Step::Write {
         path: format!("{MOUNT}/etc/fstab"),
         body: fstab(layout),
@@ -613,6 +681,16 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
               notices for months."
             .into(),
     });
+    s.push(Step::Write {
+        path: format!("{MOUNT}/etc/grub.d/06_grt_colours"),
+        body: GRUB_COLOURS.to_string(),
+        mode: 0o755,
+        why: "Yellow on black, like the boot menu of the medium. Up to the Full \
+              Beta the installed menu was Debian's cyan on blue: the colours were \
+              set as GRUB_COLOR_NORMAL in /etc/default/grub, which Debian's \
+              grub-mkconfig does not read, and its 05_debian_theme always wins."
+            .into(),
+    });
     s.push(Step::chroot(
         "update-initramfs -u -k all".to_string(),
         "Rebuilds the initramfs without live-boot and, when the disk is \
@@ -689,13 +767,24 @@ fn crypttab(layout: &Layout) -> String {
     )
 }
 
+/// A grub.d script after Debian's 05_debian_theme, so its colours are the last set.
+const GRUB_COLOURS: &str = "#!/bin/sh\n\
+# Written by the GRT installer: the boot menu in the system's yellow and black.\n\
+# After 05_debian_theme, which sets Debian's cyan on blue.\n\
+cat <<'EOF'\n\
+set menu_color_normal=yellow/black\n\
+set menu_color_highlight=black/yellow\n\
+EOF\n";
+
 fn grub_default(layout: &Layout) -> String {
     let cmdline = installed_cmdline(&layout.live_cmdline);
     format!(
         "# Written by the GRT installer.\n\
          GRUB_DEFAULT=0\n\
          GRUB_TIMEOUT=5\n\
-         GRUB_DISTRIBUTOR=\"GRT\"\n\
+         # The system's own name, from its os-release: the menu said \"GRT\n\
+         # GNU/Linux\", and now says which of the two systems it starts.\n\
+         GRUB_DISTRIBUTOR=`( . /etc/os-release && echo \"$NAME\" )`\n\
          GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\n\
          GRUB_CMDLINE_LINUX=\"{cmdline}\"\n\
          # The firmware's text console, not GRUB's graphics. With gfxterm GRUB\n\
@@ -704,9 +793,8 @@ fn grub_default(layout: &Layout) -> String {
          # line after \"Loading initial ramdisk\", the passphrase prompt\n\
          # included, was unreadable (the full test of the guide, 9-02).\n\
          GRUB_TERMINAL=console\n\
-         # Colours to match the boot menu of the medium this was installed from.\n\
-         GRUB_COLOR_NORMAL=\"yellow/black\"\n\
-         GRUB_COLOR_HIGHLIGHT=\"black/yellow\"\n\
+         # The menu's colours are in /etc/grub.d/06_grt_colours: Debian's\n\
+         # grub-mkconfig has no GRUB_COLOR_* settings.\n\
          # No GRUB_ENABLE_CRYPTODISK: /boot is plaintext, so grub reads the\n\
          # kernel without unlocking anything, and the initramfs asks for the\n\
          # passphrase once. See Layout::boot_mib for why that is the layout.\n"
@@ -748,10 +836,40 @@ mod tests {
             discard: false,
             hostname: "chik".into(),
             username: "grt".into(),
+            timezone: String::new(),
             live_cmdline: "BOOT_IMAGE=/live/vmlinuz-6.12 boot=live components quiet apparmor=1 security=apparmor \
                            slab_nomerge init_on_alloc=1 lockdown=confidentiality \
                            live-config.username=grt mitigations=auto,nosmt"
                 .into(),
+        }
+    }
+
+    #[test]
+    fn the_time_zone_is_written_and_defaults_to_utc() {
+        let lines = |l: &Layout| -> Vec<String> {
+            plan(l, &blank_disk()).unwrap().iter().map(|s| s.line()).collect()
+        };
+        let utc = lines(&chik());
+        assert!(utc.iter().any(|l| l.contains("ln -sfn /usr/share/zoneinfo/Etc/UTC /target/etc/localtime")), "{utc:?}");
+        assert!(utc.iter().any(|l| l.contains("/target/etc/timezone")));
+
+        let mut rome = chik();
+        rome.timezone = "Europe/Rome".into();
+        let r = lines(&rome);
+        assert!(r.iter().any(|l| l.contains("test -f /target/usr/share/zoneinfo/Europe/Rome")));
+        assert!(r.iter().any(|l| l.contains("ln -sfn /usr/share/zoneinfo/Europe/Rome /target/etc/localtime")));
+    }
+
+    #[test]
+    fn a_time_zone_that_is_not_a_zone_name_is_refused() {
+        for bad in ["../../etc/shadow", "Europe/Rome; rm -rf /", "/Europe/Rome", "Europe//Rome", "Europe/.", "Europe/Rome x", "$(id)"] {
+            assert!(!timezone_is_valid(bad), "{bad}");
+            let mut l = chik();
+            l.timezone = bad.into();
+            assert!(plan(&l, &blank_disk()).is_err(), "{bad}");
+        }
+        for good in ["Etc/UTC", "Europe/Rome", "America/Argentina/Buenos_Aires", "Etc/GMT+5", "America/Port-au-Prince"] {
+            assert!(timezone_is_valid(good), "{good}");
         }
     }
 
@@ -811,6 +929,19 @@ mod tests {
         assert!(g.contains("GRUB_TERMINAL=console"), "{g}");
         assert!(g.contains("GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\""), "{g}");
         assert!(!g.contains("BOOT_IMAGE"), "{g}");
+        assert!(g.contains("GRUB_DISTRIBUTOR=`( . /etc/os-release && echo \"$NAME\" )`"), "{g}");
+        assert!(!g.lines().any(|l| l.starts_with("GRUB_COLOR_")), "Debian ignores these: {g}");
+    }
+
+    #[test]
+    fn the_boot_menu_is_yellow_on_black_after_debians_theme() {
+        let steps = plan(&chik(), &blank_disk()).unwrap();
+        let i = steps.iter().position(|s| s.line().contains("/target/etc/grub.d/06_grt_colours")).expect("colours written");
+        let j = steps.iter().position(|s| s.line().contains("update-grub")).expect("update-grub");
+        assert!(i < j, "the colours must exist before update-grub runs");
+        assert!(GRUB_COLOURS.starts_with("#!/bin/sh\n"));
+        assert!(GRUB_COLOURS.contains("set menu_color_normal=yellow/black\n"));
+        assert!(GRUB_COLOURS.contains("set menu_color_highlight=black/yellow\n"));
     }
 
     #[test]

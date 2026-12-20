@@ -30,6 +30,27 @@ ADD='
   # GTK asks for udmabuf to share buffers with the GPU and does without it.
   # Refused, and not logged: a denial nobody acts on hides the ones that matter.
   deny /dev/udmabuf rw,
+'
+# GRT Sentry 0.5.0 sends the scheduled scan's notification with notify-send,
+# which its profile does not allow: on the Full Beta the notification was
+# refused and the scan finished in silence. Its next release carries this rule
+# (the GRT Sentry repository has it); until then the image adds it, and stops
+# adding it once the packaged profile names notify-send itself.
+NOTIFY='
+  # The scheduled scan'"'"'s notification, sent to the desktop'"'"'s notification
+  # service over the session bus.
+  /usr/bin/notify-send ix,
+  dbus send bus=session path=/org/freedesktop/Notifications
+       interface=org.freedesktop.Notifications
+       member={Notify,GetCapabilities,GetServerInformation}
+       peer=(name=org.freedesktop.Notifications),
+  dbus receive bus=session path=/org/freedesktop/Notifications
+       interface=org.freedesktop.Notifications,
+'
+# The file dialog's needs, and the home folder kept closed around it. Not for
+# GRT Sentry: its profile reads the whole home on purpose, and these denials
+# would blind its check of the shell's startup files without a line in the log.
+DIALOG='
   # The file dialog. It opens in the home folder: listing its names, not
   # reading its files, so it opens there instead of on "Permission denied"
   # (beta 6), and Documents and Downloads are a click away rather than a path
@@ -72,7 +93,14 @@ for deb in "$POOL"/grt-*.deb; do
 			*'}') ;;
 			*) echo "E: $name does not end with the profile's closing brace" >&2; exit 1 ;;
 		esac
-		printf '%s\n%s}\n' "${body%\}}" "$ADD" > "$target"
+		case "$name" in
+			usr.bin.grt-sentry)
+				add=$ADD
+				grep -q 'notify-send' "$prof" || add=$ADD$NOTIFY
+				;;
+			*) add=$ADD$DIALOG ;;
+		esac
+		printf '%s\n%s}\n' "${body%\}}" "$add" > "$target"
 		apparmor_parser -Q -K "$target" >/dev/null \
 			|| { echo "E: $name does not parse with the GRT addition" >&2; exit 1; }
 		n=$((n + 1))

@@ -25,6 +25,8 @@ pub struct Request {
     pub disk: String,
     pub user: String,
     pub hostname: String,
+    /// A name under /usr/share/zoneinfo; empty means UTC.
+    pub timezone: String,
     pub password_file: Option<PathBuf>,
     pub passphrase_file: Option<PathBuf>,
     pub encrypt: bool,
@@ -75,6 +77,7 @@ pub fn run(req: &Request) -> Result<bool, String> {
         discard: req.discard,
         hostname: req.hostname.trim().to_string(),
         username: req.user.trim().to_string(),
+        timezone: req.timezone.trim().to_string(),
         live_cmdline: target::live_cmdline(),
     };
     let steps = target::plan(&layout, target_disk).map_err(|e| e.to_string())?;

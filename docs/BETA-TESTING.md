@@ -6,8 +6,8 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `9d4342b0ffc6ada4c8017704d90092bb3b04efc4dfa6c87243d9323b8cf9c3af` |
-| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `06f98f159c7400be0366873c5ac43dd4e5caf86e8f09abd4b3758800b85179bc` |
+| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `855bed68fed93072dcbc052aaf01451f5133f21fbc4ea76e5695a699ba87eb36` |
+| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `44d4054dff359dae5b50226995f59082e9dded41adbee2dee5966edef710e7b3` |
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
@@ -39,8 +39,14 @@ tests had missed. The ones in the system are fixed:
   from Debian over HTTPS only.
 - **Steam gets the GPU and no other device** (10-01). Its restriction took away nothing in
   beta 6.
+- **An installed system keeps your time zone**, chosen on the account page (9-16). Before, both
+  systems were always on UTC, an hour behind in Italy. The live system stays on UTC on purpose.
+- **GRT Sentry's scheduled scan says when it has finished**: its notification was refused by
+  its own confinement.
 - The Applications menu has icons again (K-01), a file selected in Thunar is gold rather than
-  blue (K-05), the BIOS boot menu starts by itself (B-05), Tor Browser says so when it has no
+  blue, focused or not (K-05), the volume and keyboard layout in the panel are yellow (K-10),
+  the menu has no "Mail Reader" that opened nothing, the installed system's boot menu is yellow
+  and names the system (9-17), the BIOS boot menu starts by itself (B-05), Tor Browser says so when it has no
   room to unpack, and the installer wraps its long lines, names the machine `grt` by default and
   boots the installed system quietly with a readable passphrase prompt.
 
@@ -166,7 +172,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | L-08 | (Snek) `cat /etc/grt-os/tradeoffs` | Lists the settings Snek relaxes for gaming, and why |
 | L-09 | (Chik) `cat /proc/sys/kernel/modules_disabled` after the desktop is up | `1` |
 | L-10 | **Self test**: `sudo /usr/libexec/grt/selftest > selftest.txt 2>&1` | Ends with `GRT-SELFTEST-RESULT: PASS`. **Send us the file either way** |
-| L-11 | Time and date | Correct after connecting to the network (on Chik, after choosing a resolver). `timedatectl` says `System clock synchronized: yes` |
+| L-11 | Time and date | Correct after connecting to the network (on Chik, after choosing a resolver). `timedatectl` says `System clock synchronized: yes`. The live system shows **UTC** on purpose (it says nothing about where you are): in Italy that is an hour behind in winter. An installed system shows the zone chosen in the installer (9-16) |
 | L-12 | The installer opens by itself at first login | The "GRT Software" window appears a few seconds after the desktop, once, with no password asked (live system) |
 
 ## K. The look — new in beta 4
@@ -180,10 +186,11 @@ Screenshots are the best report here. A screenshot: the Print Screen key, or
 | K-02 | Make the screen bigger or smaller (Settings → Display), or zoom a Thunar window (Ctrl and +) | Icons stay sharp at every size |
 | K-03 | Look at the title bar of Thunar, the terminal and Settings | The title is in yellow Old English (blackletter) lettering |
 | K-04 | Look at the title bar of the "GRT Software" window | "GRT Snek OS — install" (or Chik) in blackletter, and under it a small line in ordinary lettering |
-| K-05 | Click a file in Thunar; point at an entry of the Applications menu | The highlighted row is dark gold with yellow text, and its icon is still clearly visible |
+| K-05 | Click a file in Thunar (icon view and list view); point at an entry of the Applications menu | The highlighted file or row is dark gold with yellow text, with the window focused or not, and its icon is still clearly visible |
 | K-06 | Settings → Appearance, and Settings → Window Manager | Style "GRT", Icons "GRT"; window theme "GRT" |
 | K-07 | `fc-match "Old English Text MT"` in a terminal | `UnifrakturMaguntia-Book.ttf: "UnifrakturMaguntia" "Book"` — the free blackletter that stands in for it |
 | K-09 | Open any GRT program (GRT Paper, GRT Notes, GRT Sentry...) | The title bar is the GRT one. The inside is the program's own palette (Settings → Theme), not yet yellow and black: a known gap |
+| K-10 | The right end of the panel | The network, the keyboard layout (`us`) and the volume are all yellow |
 | K-08 | Anything you have to read quickly — menus, buttons, dialogs, documents | Ordinary lettering, not blackletter. Tell us if anything you need to read is hard to read |
 
 ## I. The installer ("GRT Software" in the menu)
@@ -318,6 +325,8 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 | 9-13 | (Snek) TRIM option ticked, SSD | Installs and boots |
 | 9-14 | `sudo apt update && sudo apt upgrade` on the installed system, with network and a resolver chosen | Debian updates download and install |
 | 9-15 | `hostname` on the installed system, if you kept the installer's default | `grt`, the same generic name as the live system |
+| 9-16 | Account page: choose your **time zone** (type in the open list to find it, e.g. `Rome`); install; start the installed system | The panel clock shows your local time; `timedatectl` names your zone. Left at UTC, it shows UTC |
+| 9-17 | The boot menu of the installed system (hold Shift or press Esc as it starts if it does not show) | Yellow on black, and the entry is called "GRT Snek OS GNU/Linux" or "GRT Chik OS GNU/Linux" |
 
 ## 10. Gaming (Snek)
 
@@ -354,6 +363,12 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 - Encrypted DNS and hotel/train sign-in pages do not mix.
 - Bluetooth is in neither image yet (on Chik it never will be).
 - Proprietary GPU drivers are never installed by the installer.
+- (Chik) `journalctl -p err` shows one line at every boot, "bpf-restrict-fs: Failed to load BPF
+  object": systemd trying a feature that Chik's locked-down kernel refuses. Harmless.
+- In a virtual machine with QEMU's standard graphics card, the live system's persistence
+  passphrase prompt is not drawn: the screen stays black or garbled. Type the passphrase and
+  press Enter anyway, or give the machine virtio-gpu. Real hardware and the installed system
+  are not affected.
 - Both systems have the same desktop wallpaper, the snake flag; Chik does not have its own yet.
 - Menus, buttons and dialogs are in ordinary lettering on purpose (test K-08): blackletter is for
   "GRT" and window titles.

@@ -85,6 +85,8 @@ struct Setup {
     passphrase_again: String,
     username: String,
     hostname: String,
+    /// A name under /usr/share/zoneinfo; UTC unless chosen.
+    timezone: String,
     password: String,
     password_again: String,
     chosen: BTreeSet<String>,
@@ -124,6 +126,7 @@ impl Setup {
             passphrase_again: String::new(),
             username: String::new(),
             hostname: String::new(),
+            timezone: target::UTC.to_string(),
             password: String::new(),
             password_again: String::new(),
             chosen: BTreeSet::new(),
@@ -283,7 +286,7 @@ fn css() {
     // Yellow on black, the colours of the flag on the desktop and of the boot
     // menu, kept to the chrome: a form in which every field is yellow is a form
     // nobody can read.
-    provider.load_from_data(
+    provider.load_from_string(
         "
         .grt-title { font-size: 20px; font-weight: bold; }
         .grt-step  { color: #e6b800; font-weight: bold; }
@@ -1209,6 +1212,23 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
         .build();
     let pw = gtk::PasswordEntry::builder().show_peek_icon(true).build();
     let pw2 = gtk::PasswordEntry::builder().show_peek_icon(true).build();
+    // Every zone tzdata lists, UTC first; typing in the open list finds one.
+    let zones = target::timezones();
+    let zone_names: Vec<&str> = zones.iter().map(String::as_str).collect();
+    let zone = gtk::DropDown::from_strings(&zone_names);
+    zone.set_enable_search(true);
+    // Anywhere in the name, not only at its start: "Rome" finds Europe/Rome.
+    // With GTK's default, prefix matching, it found nothing (GTK 4.12 and later;
+    // the image has 4.18).
+    zone.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
+    zone.set_expression(Some(gtk::PropertyExpression::new(
+        gtk::StringObject::static_type(),
+        None::<gtk::Expression>,
+        "string",
+    )));
+    if let Some(i) = zones.iter().position(|z| *z == setup.borrow().timezone) {
+        zone.set_selected(i as u32);
+    }
 
     let label = |t: &str| {
         let l = gtk::Label::new(Some(t));
@@ -1219,10 +1239,12 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
     grid.attach(&user, 1, 0, 1, 1);
     grid.attach(&label("Host name"), 0, 1, 1, 1);
     grid.attach(&host, 1, 1, 1, 1);
-    grid.attach(&label("Password"), 0, 2, 1, 1);
-    grid.attach(&pw, 1, 2, 1, 1);
-    grid.attach(&label("Password again"), 0, 3, 1, 1);
-    grid.attach(&pw2, 1, 3, 1, 1);
+    grid.attach(&label("Time zone"), 0, 2, 1, 1);
+    grid.attach(&zone, 1, 2, 1, 1);
+    grid.attach(&label("Password"), 0, 3, 1, 1);
+    grid.attach(&pw, 1, 3, 1, 1);
+    grid.attach(&label("Password again"), 0, 4, 1, 1);
+    grid.attach(&pw2, 1, 4, 1, 1);
     user.set_hexpand(true);
     p.append(&grid);
 
@@ -1234,6 +1256,11 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
         "The host name is also what this machine announces on every network it \
          joins. The default, grt, is the same on every GRT system and says nothing \
          about this one.",
+    ));
+    p.append(&body(
+        "The time zone sets the installed system's clock and every file's time. \
+         UTC, the default, says nothing about where you are; your own zone shows \
+         the hour you expect. The live system always runs on UTC.",
     ));
 
     let s = setup.clone();
@@ -1254,6 +1281,12 @@ fn account_page(setup: Rc<RefCell<Setup>>) -> gtk::Box {
     pw.connect_changed(move |_| u3());
     let u4 = update.clone();
     pw2.connect_changed(move |_| u4());
+    let s = setup.clone();
+    zone.connect_selected_notify(move |dd| {
+        if let Some(z) = zones.get(dd.selected() as usize) {
+            s.borrow_mut().timezone = z.clone();
+        }
+    });
     p
 }
 
@@ -1472,6 +1505,7 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
                         discard: s.discard,
                         hostname: s.hostname.clone(),
                         username: s.username.clone(),
+                        timezone: s.timezone.clone(),
                         live_cmdline: cmdline.clone(),
                     };
                     text.push_str(&format!("Install onto {} — {}\n", d.path, d.describe()));
@@ -1645,6 +1679,7 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
                 discard: s.discard,
                 hostname: s.hostname.clone(),
                 username: s.username.clone(),
+                timezone: s.timezone.clone(),
                 live_cmdline: w.live_cmdline.clone(),
             };
             match target::plan(&layout, disk) {

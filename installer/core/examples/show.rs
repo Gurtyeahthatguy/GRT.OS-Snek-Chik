@@ -11,6 +11,7 @@ fn main() {
         discard: false,
         hostname: "chik".into(),
         username: "grt".into(),
+        timezone: String::new(),
         live_cmdline: "boot=live components quiet apparmor=1 security=apparmor \
                        slab_nomerge lockdown=confidentiality live-config.username=grt"
             .into(),

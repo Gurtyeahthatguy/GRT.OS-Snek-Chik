@@ -46,6 +46,9 @@ USER = "tester"
 PASSWORD = "prova-di-installazione"
 PASSPHRASE = "frase di prova per il disco"
 HOST = "grt-installed"
+# Not UTC, which is what an installation with no choice gets: a zone that has to
+# be written for the installed system to show it.
+ZONE = "Europe/Rome"
 
 GUEST = r"""
 S=/dev/ttyS0
@@ -66,7 +69,7 @@ if [ -e /usr/lib/systemd/system/grt-lock-modules.service ]; then
   echo "GRT-MODULES-LOCKED=$(cat /proc/sys/kernel/modules_disabled)" >$S
 fi
 echo GRT-INSTALL-START >$S
-$I --install-to /dev/vdb --user @USER@ --hostname @HOST@ --password-file /tmp/p/pw --passphrase-file /tmp/p/pp --encrypt --execute >$S 2>&1
+$I --install-to /dev/vdb --user @USER@ --hostname @HOST@ --timezone @ZONE@ --password-file /tmp/p/pw --passphrase-file /tmp/p/pp --encrypt --execute >$S 2>&1
 echo "GRT-INSTALL-RC=$?" >$S
 if [ -e /dev/mapper/grt-root ]; then
   dmsetup info -c --noheadings -o name,open grt-root 2>/dev/null | sed 's/^/GRT-HOLD dm /' >$S
@@ -223,7 +226,7 @@ def main():
     payload = work / "payload"
     payload.mkdir()
     (payload / "guest.sh").write_text(
-        GUEST.replace("@USER@", USER).replace("@HOST@", HOST)
+        GUEST.replace("@USER@", USER).replace("@HOST@", HOST).replace("@ZONE@", ZONE)
         .replace("--encrypt --execute", "--no-encrypt --execute" if plain else "--encrypt --execute"))
     # The secrets travel in files, as they must: the installer refuses them as
     # arguments, and so would anything that took this test as an example.
@@ -361,9 +364,15 @@ def main():
                  "echo GRT-LIVEUSER=$(getent passwd grt >/dev/null && echo present || echo absent); "
                  "echo GRT-LIVESUDO=$(test -e /etc/sudoers.d/live && echo present || echo absent); "
                  "echo GRT-HOST=$(hostname); "
+                 "echo GRT-ZONE=$(readlink /etc/localtime | sed 's|.*/zoneinfo/||') $(cat /etc/timezone) $(date +%Z); "
                  "echo GRT-SUDO=$(sudo -n true 2>/dev/null && echo nopasswd || echo asks); "
                  "H=$(mktemp -d); HOME=$H /usr/libexec/grt/software-firstrun; "
                  "echo GRT-FIRSTRUN=$(test -e $H/.config/grt/.firstrun-done && echo opened || echo quiet); "
+                 # grub.cfg is root's to read. Last, after GRT-SUDO: once sudo has
+                 # the password it stops asking, and that check would read wrong.
+                 f"G=$(printf '%s\\n' '{PASSWORD}' | sudo -S -p '' cat /boot/grub/grub.cfg 2>/dev/null); "
+                 "echo GRT-GRUB=$(printf '%s\\n' \"$G\" | grep -c 'menu_color_normal=yellow/black') "
+                 "$(printf '%s\\n' \"$G\" | grep -m1 -o \"menuentry '[^']*'\"); "
                  "echo GRT-PROBE-END\n")
         con.send(probe)
         con.wait_for(rb"GRT-PROBE-END\r?\n", 60)
@@ -383,6 +392,12 @@ def main():
         check("nor its passwordless sudo rule", field("GRT-LIVESUDO") == "absent", field("GRT-LIVESUDO"))
         check("the new account's sudo asks for a password", field("GRT-SUDO") == "asks", field("GRT-SUDO"))
         check("the host name is the one asked for", field("GRT-HOST") == HOST, field("GRT-HOST"))
+        zone = field("GRT-ZONE").split()
+        check("the time zone is the one asked for", zone[:2] == [ZONE, ZONE] and zone[2:3] in (["CET"], ["CEST"]),
+              field("GRT-ZONE"))
+        grub = field("GRT-GRUB")
+        check("the boot menu is yellow on black and names the system",
+              grub.startswith("1 ") and "GRT " in grub and " OS GNU/Linux" in grub, grub)
         # The first login on the installed system must not open the installer
         # again: in a virtual machine that looked like the install starting over.
         check("the first login does not reopen the installer", field("GRT-FIRSTRUN") == "quiet", field("GRT-FIRSTRUN"))
