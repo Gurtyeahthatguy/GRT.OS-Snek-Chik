@@ -318,9 +318,17 @@ if grep -qw 'boot=live' /proc/cmdline; then
 		|| bad "live user" "$nogroup 'group does not exist' error(s) at this boot"
 	# The live account's password is public ("live"), and stored as SHA-512 or
 	# yescrypt anyway: live-config's own DES hash is what GRT Sentry reports.
-	case "$(getent shadow grt 2>/dev/null | cut -d: -f2)" in
-		'$6$'*|'$y$'*) ok "the live password is stored with a strong hash" ;;
-		*) bad "live password" "the live account's hash is not SHA-512 or yescrypt" ;;
+	# Run early in the boot (test-iso does), the account does not exist yet:
+	# then the hash live-config is about to write is the one to look at.
+	livehash=$(getent shadow grt 2>/dev/null | cut -d: -f2)
+	where="in /etc/shadow"
+	if [ -z "$livehash" ]; then
+		livehash=$(sed -n "s/^[[:space:]]*_PASSWORD='\(.*\)'\$/\1/p" /usr/lib/live/config/0030-user-setup 2>/dev/null | head -1)
+		where="in live-config's user-setup (the account is not created yet)"
+	fi
+	case "$livehash" in
+		'$6$'*|'$y$'*) ok "the live password is stored with a strong hash, $where" ;;
+		*) bad "live password" "not SHA-512 or yescrypt $where: ${livehash:-nothing found}" ;;
 	esac
 	# A live shutdown neither waits for Enter (live-tools' "remove the
 	# live-medium" prompt) nor tries to unmount the medium it runs from.
