@@ -49,6 +49,8 @@ tests had missed. The ones in the system are fixed:
 - **Installing ClamAV no longer leaves the system "degraded"** when there is no network yet (on
   Chik, before a resolver is chosen): of Debian's two updaters for it, the one that gave up and
   failed is switched off.
+- The live account's password (`live`, public on purpose) is stored with SHA-512 instead of the
+  old DES hash live-config uses, which GRT Sentry flags in a scan of the live system.
 - The Applications menu has icons again (K-01), a file selected in Thunar is gold rather than
   blue, focused or not (K-05), the volume and keyboard layout in the panel are yellow (K-10),
   the menu has no "Mail Reader" that opened nothing, the installed system's boot menu is yellow

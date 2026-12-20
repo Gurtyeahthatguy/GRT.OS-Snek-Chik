@@ -316,6 +316,12 @@ if grep -qw 'boot=live' /proc/cmdline; then
 	[ "${nogroup:-0}" -eq 0 ] \
 		&& ok "the live user was added to no group that is missing" \
 		|| bad "live user" "$nogroup 'group does not exist' error(s) at this boot"
+	# The live account's password is public ("live"), and stored as SHA-512 or
+	# yescrypt anyway: live-config's own DES hash is what GRT Sentry reports.
+	case "$(getent shadow grt 2>/dev/null | cut -d: -f2)" in
+		'$6$'*|'$y$'*) ok "the live password is stored with a strong hash" ;;
+		*) bad "live password" "the live account's hash is not SHA-512 or yescrypt" ;;
+	esac
 	# A live shutdown neither waits for Enter (live-tools' "remove the
 	# live-medium" prompt) nor tries to unmount the medium it runs from.
 	if grep -qw noeject /proc/cmdline \
