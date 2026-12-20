@@ -203,6 +203,11 @@ grep -E '^(ok|FAILED|note) ' /tmp/install.log | sed 's/^/GRT-INSTALL /' >$S
 grep -A6 '^FAILED' /tmp/install.log | sed 's/^/GRT-INSTALL-ERR /' | head -20 >$S
 for id in $IDS; do say "GRT-RECORDED $id $(grep -c "^  - $id\$" /etc/grt-os/install.yaml)"; done
 say "GRT-LIST $(tr '\n' ' ' </home/grt/.config/grt/software.list 2>/dev/null) owner=$(stat -c %U /home/grt/.config/grt/software.list 2>/dev/null)"
+# Still offline, and on Chik with no resolver yet: whatever the programs
+# brought must not have failed. ClamAV's one-shot updater did, on both, and
+# left the system "degraded" until the Full Beta's third pass.
+sleep 20
+say "GRT-FAILED-UNITS $(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ')."
 
 # ---------------- dns: the switch -------------------------------------------
 grt-software --dns quad9 --execute >/tmp/dns.log 2>&1
@@ -526,6 +531,9 @@ def main():
     lst = field("GRT-LIST") or ""
     check("owner=grt" in lst and "clamav-freshclam" in lst,
           "the selection is remembered in the live user's home, by package", lst[:120])
+    failed_units = (field("GRT-FAILED-UNITS") or "?").rstrip(".").strip()
+    check(failed_units == "", "no service failed after installing them, offline",
+          failed_units or "none")
 
     # ---- dns, after
     check(field("GRT-DNS-SET-RC") == "0", "grt-software --dns quad9 --execute")

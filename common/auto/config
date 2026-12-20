@@ -48,7 +48,13 @@ esac
 # and debian-tor, which these images do not have, and every live boot logged
 # four "The group ... does not exist" errors for a tester's
 # `journalctl -p err` to find. These are the groups it was put in anyway.
-GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none apparmor=1 security=apparmor live-config.username=grt live-config.user-fullname=GRT live-config.user-default-groups=audio,cdrom,dip,floppy,video,plugdev,netdev"
+#
+# noeject: at shutdown live-tools asks to "remove the live-medium ... and press
+# ENTER", and waits. Only when started from a DVD, or an ISO attached as one,
+# without findiso on the command line, which is a BIOS start, which is
+# VirtualBox's default: the machine stayed on, at a prompt the screen did not
+# always show, until someone pressed Enter. USB sticks were never asked.
+GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none apparmor=1 security=apparmor live-config.username=grt live-config.user-fullname=GRT live-config.user-default-groups=audio,cdrom,dip,floppy,video,plugdev,netdev noeject"
 GRT_BOOTAPPEND="${GRT_BOOTAPPEND_COMMON} ${GRT_BOOTAPPEND_EXTRA:-}"
 
 lb config noauto \

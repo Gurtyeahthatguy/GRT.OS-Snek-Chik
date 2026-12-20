@@ -9,6 +9,15 @@ systemctl enable grt-restore-software.service
 systemctl enable grt-restore-network.service
 systemctl enable grt-clamav-signatures.service
 
+# ClamAV has two updaters in Debian, and installing it enables both: the
+# freshclam daemon, and a one-shot freshclam started at every boot and daily.
+# The daemon keeps retrying while there is no network; the one-shot gives up,
+# fails, and leaves the system "degraded" — on every Chik before a resolver is
+# chosen, and on any system started offline, which is what these images are for.
+# One updater is enough. Masked now, before ClamAV is ever installed: its
+# postinst only lifts masks it made itself, so this one stays.
+systemctl mask clamav-freshclam-once.service clamav-freshclam-once.timer
+
 # Fail rather than ship an image whose menu entry points at nothing.
 for f in /usr/bin/grt-software /usr/share/grt/installer/software.yaml \
          /usr/libexec/grt/restore-software /usr/libexec/grt/software-firstrun \

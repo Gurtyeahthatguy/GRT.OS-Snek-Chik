@@ -309,6 +309,9 @@ pub fn installed_cmdline(live: &str) -> String {
                 || key == "quiet"
                 || key == "findiso"
                 || key == "toram"
+                // live-tools' "remove the medium and press ENTER" at shutdown:
+                // there is no live medium on an installed system.
+                || key == "noeject"
                 || key.starts_with("live-config")
                 || key.starts_with("persistence")
                 // One-boot instructions, never configuration: systemd.run runs a
@@ -839,7 +842,7 @@ mod tests {
             timezone: String::new(),
             live_cmdline: "BOOT_IMAGE=/live/vmlinuz-6.12 boot=live components quiet apparmor=1 security=apparmor \
                            slab_nomerge init_on_alloc=1 lockdown=confidentiality \
-                           live-config.username=grt mitigations=auto,nosmt"
+                           live-config.username=grt noeject mitigations=auto,nosmt"
                 .into(),
         }
     }
@@ -947,7 +950,7 @@ mod tests {
     #[test]
     fn the_installed_command_line_drops_the_live_parts_and_keeps_the_hardening() {
         let line = installed_cmdline(&chik().live_cmdline);
-        for gone in ["boot=live", "components", "live-config.username=grt", "quiet", "BOOT_IMAGE", "/live/"] {
+        for gone in ["boot=live", "components", "live-config.username=grt", "quiet", "BOOT_IMAGE", "/live/", "noeject"] {
             assert!(!line.contains(gone), "{gone} should not survive: {line}");
         }
         for kept in [

@@ -43,6 +43,12 @@ tests had missed. The ones in the system are fixed:
   systems were always on UTC, an hour behind in Italy. The live system stays on UTC on purpose.
 - **GRT Sentry's scheduled scan says when it has finished**: its notification was refused by
   its own confinement.
+- **The live system switches itself off.** Started from a DVD, or in a VirtualBox machine with
+  its default settings, it used to stop at shutdown and wait for Enter; and every live shutdown
+  printed a red "FAILED" line (L-13).
+- **Installing ClamAV no longer leaves the system "degraded"** when there is no network yet (on
+  Chik, before a resolver is chosen): of Debian's two updaters for it, the one that gave up and
+  failed is switched off.
 - The Applications menu has icons again (K-01), a file selected in Thunar is gold rather than
   blue, focused or not (K-05), the volume and keyboard layout in the panel are yellow (K-10),
   the menu has no "Mail Reader" that opened nothing, the installed system's boot menu is yellow
@@ -174,6 +180,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | L-10 | **Self test**: `sudo /usr/libexec/grt/selftest > selftest.txt 2>&1` | Ends with `GRT-SELFTEST-RESULT: PASS`. **Send us the file either way** |
 | L-11 | Time and date | Correct after connecting to the network (on Chik, after choosing a resolver). `timedatectl` says `System clock synchronized: yes`. The live system shows **UTC** on purpose (it says nothing about where you are): in Italy that is an hour behind in winter. An installed system shows the zone chosen in the installer (9-16) |
 | L-12 | The installer opens by itself at first login | The "GRT Software" window appears a few seconds after the desktop, once, with no password asked (live system) |
+| L-13 | Shut the live system down (Log Out → Shut Down), also when started from a DVD or in a virtual machine | It switches itself off within seconds: no "press ENTER" to wait for, no red `FAILED` line |
 
 ## K. The look — new in beta 4
 

@@ -5,16 +5,17 @@ Two Debian-based live distributions built from **one source tree** and **two bui
 Status: **0.1.0 in beta.** Both systems build, boot, install and are tested on every image
 by four scripts that boot it in a virtual machine:
 
-- **test-iso**: the boot menu and the self test on a running system (Chik 97 checks, Snek 90,
-  with every program installed): default-deny firewall in both directions, no listening
+- **test-iso**: the boot menu and the self test on a running system (more than ninety checks
+  on each): default-deny firewall in both directions, no listening
   services, kernel hardening, AppArmor, amnesiac boot.
 - **test-install**: the installer writes the system to an empty disk (Chik encrypted with
   LUKS2, Snek plain), and the disk then boots alone under UEFI with Secure Boot enforcing,
   through Debian's signed shim, to a login with the account that was asked for.
 - **test-confinement**: the ten GRT programs installed from the medium and run in a desktop
   session under their AppArmor profiles, in enforce mode, with every denial listed.
-- **test-catalog**: all seventeen programs install offline from the medium; DNS over TLS, the
-  VPN and its kill switch measured on the wire.
+- **test-catalog**: every program the installer offers (eighteen on Snek, seventeen on Chik)
+  installs offline from the medium, and no service fails for it; DNS over TLS, the VPN and its
+  kill switch measured on the wire.
 
 Plus **test-persistence** (encrypted persistence made by the installer on the stick the system
 started from, across three boots) and a reproducibility check (two builds of one commit give

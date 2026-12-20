@@ -316,6 +316,14 @@ if grep -qw 'boot=live' /proc/cmdline; then
 	[ "${nogroup:-0}" -eq 0 ] \
 		&& ok "the live user was added to no group that is missing" \
 		|| bad "live user" "$nogroup 'group does not exist' error(s) at this boot"
+	# A live shutdown neither waits for Enter (live-tools' "remove the
+	# live-medium" prompt) nor tries to unmount the medium it runs from.
+	if grep -qw noeject /proc/cmdline \
+		&& [ "$(systemctl show -p DefaultDependencies --value run-live-medium.mount 2>/dev/null)" = no ]; then
+		ok "a live shutdown neither waits for Enter nor fails to unmount the medium"
+	else
+		bad "live shutdown" "noeject on the command line: $(grep -qw noeject /proc/cmdline && echo yes || echo no); run-live-medium.mount DefaultDependencies=$(systemctl show -p DefaultDependencies --value run-live-medium.mount 2>/dev/null)"
+	fi
 fi
 
 # The GRT programs confined to Documents and Downloads start there, or their
