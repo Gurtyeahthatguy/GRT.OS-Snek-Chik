@@ -43,6 +43,8 @@ tests had missed. The ones in the system are fixed:
   systems were always on UTC, an hour behind in Italy. The live system stays on UTC on purpose.
 - **GRT Sentry's scheduled scan says when it has finished**: its notification was refused by
   its own confinement.
+- **(Chik) A computer with speakers and no microphone keeps its sound.** The service that mutes
+  the microphone at login muted the speakers instead when there was no microphone to mute.
 - **The live system switches itself off.** Started from a DVD, or in a VirtualBox machine with
   its default settings, it used to stop at shutdown and wait for Enter; and every live shutdown
   printed a red "FAILED" line (L-13).

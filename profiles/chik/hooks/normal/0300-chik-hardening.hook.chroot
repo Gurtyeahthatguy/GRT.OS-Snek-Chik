@@ -68,20 +68,33 @@ systemctl enable grt-memory-overwrite.service
 # muted again whenever it is found unmuted, until it has stayed muted for ten
 # seconds in a row, for at most a minute. Someone who unmutes it after that
 # keeps their choice.
+#
+# And only a microphone. With none, @DEFAULT_AUDIO_SOURCE@ names the default
+# output instead: a Chik with speakers and no microphone (a desktop with HDMI
+# sound) had its speakers muted at every login — measured in a VM with an
+# output-only sound card. The source has to be an Audio/Source.
 cat > /usr/libexec/grt/mute-mic <<'EOF'
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # Mutes the default microphone and keeps it muted while the session settles.
+# Never anything else: without a microphone the default source is an output.
+is_mic() {
+	wpctl inspect @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q 'media.class = "Audio/Source'
+}
 held=0
 i=0
 while [ "$i" -lt 60 ] && [ "$held" -lt 10 ]; do
 	i=$((i + 1))
-	state=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)
-	case "$state" in
-		*MUTED*) held=$((held + 1)) ;;
-		Volume:*) held=0; wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 2>/dev/null ;;
-		*) held=0 ;;
-	esac
+	if is_mic; then
+		state=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null)
+		case "$state" in
+			*MUTED*) held=$((held + 1)) ;;
+			Volume:*) held=0; wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1 2>/dev/null ;;
+			*) held=0 ;;
+		esac
+	else
+		held=0
+	fi
 	sleep 1
 done
 exit 0
