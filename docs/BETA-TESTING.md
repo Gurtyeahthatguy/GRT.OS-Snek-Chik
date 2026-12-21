@@ -352,7 +352,7 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 | 10-04 | In Steam, try to open a file from your Documents folder | Steam cannot see it (that is the sandbox working) |
 | 10-05 | Open Flatseal and look at Steam's permissions | Shows the same restrictions, and you can change them |
 | 10-02 | Start a game | Runs. Tell us the game, the GPU and the frame rate |
-| 10-03 | Proprietary NVIDIA driver (optional, advanced): `sudo apt install nvidia-driver` with non-free enabled | Note what happens with Secure Boot on |
+| 10-03 | (Snek, NVIDIA card) On the installed system: GRT Software → Graphics drivers → tick "Install the proprietary NVIDIA driver", choose a one-time password, install, restart; on the blue screen choose Enroll MOK, Continue, Yes, the password, Reboot | `nvidia-smi` names the card; a game runs on it. `sudo journalctl -k \| grep -c DENIED` is `0`. Tell us the card |
 
 ## 11. Updates of the browsers themselves
 

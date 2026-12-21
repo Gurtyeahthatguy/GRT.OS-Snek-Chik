@@ -80,6 +80,9 @@ fn main() -> std::process::ExitCode {
     };
     let mut install_to = false;
     let mut persistence = false;
+    let mut nvidia: Option<String> = None;
+    let mut mok_password_file: Option<std::path::PathBuf> = None;
+    let mut without_card = false;
     // The network and software flags first: --dns, --vpn-import, --install.
     let mut rest: Vec<String> = std::env::args().skip(1).collect();
     let mut network = match cli::Request::take(&mut rest) {
@@ -97,6 +100,9 @@ fn main() -> std::process::ExitCode {
                 unattended.disk = args.next().unwrap_or_default();
             }
             "--persistence" => persistence = true,
+            "--nvidia" => nvidia = Some(args.next().unwrap_or_default()),
+            "--mok-password-file" => mok_password_file = args.next().map(Into::into),
+            "--without-card" => without_card = true,
             "--user" => unattended.user = args.next().unwrap_or_default(),
             "--hostname" => unattended.hostname = args.next().unwrap_or_default(),
             "--timezone" => unattended.timezone = args.next().unwrap_or_default(),
@@ -121,6 +127,7 @@ fn main() -> std::process::ExitCode {
                 println!("                    [--vpn-import FILE [--vpn-provider ID] [--kill-switch|--no-kill-switch] | --vpn-remove]");
                 println!("                    [--install ID[,ID…]] [--execute]");
                 println!("       grt-software --persistence --passphrase-file FILE [--execute]");
+                println!("       grt-software --nvidia detect|PACKAGE [--mok-password-file FILE] [--without-card] [--execute]");
                 return std::process::ExitCode::SUCCESS;
             }
             other => path = other.to_string(),
@@ -132,6 +139,16 @@ fn main() -> std::process::ExitCode {
             unattended.passphrase_file.as_deref(),
             unattended.execute,
         );
+        return if ok { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
+    }
+
+    if let Some(which) = nvidia {
+        use grt_installer_core::nvidia;
+        let driver = if which == "detect" { nvidia::Driver::Detect } else { nvidia::Driver::Named(which) };
+        let live = std::fs::read_to_string("/proc/cmdline")
+            .map(|c| c.split_whitespace().any(|w| w == "boot=live"))
+            .unwrap_or(false);
+        let ok = nvidia::run_cli(PROFILE, live, &driver, mok_password_file.as_deref(), without_card, unattended.execute);
         return if ok { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
     }
 

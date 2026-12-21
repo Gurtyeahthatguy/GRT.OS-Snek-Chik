@@ -202,6 +202,31 @@ TLS goes to Quad9's addresses and nowhere else.
 Never installed silently on either system. On Chik the page still appears, as a statement that
 the choice was made and why, not as a prompt.
 
+**The NVIDIA driver on Snek** (`grt_installer_core::nvidia`; `grt-software --nvidia detect|PACKAGE
+[--mok-password-file FILE] [--execute]`). Offered on an installed Snek with an NVIDIA card (vendor
+0x10de, class 0x03 on the PCI bus), never on the live system (the module is forgotten at every
+start, and enrolling its key needs a restart) and never on Chik. It needs the network:
+
+1. `apt-get update`, then `nvidia-detect`, Debian's tool that names the package for the card
+   (the current driver or a legacy branch);
+2. that package with `linux-image-amd64 linux-headers-amd64 firmware-misc-nonfree mokutil`. The
+   headers follow Debian's newest kernel, so the newest kernel comes too: it is the one the
+   restart boots and the one DKMS built the module for (in a VM the running kernel was older,
+   and the module was built for the new one only);
+3. the driver's files added to Xorg's AppArmor profile (`/etc/apparmor.d/local/Xorg`), only on
+   that machine: Debian's profile refused the driver's configuration the moment it was installed;
+4. with Secure Boot on: DKMS has signed the module with `/var/lib/dkms/mok.key`; `mokutil
+   --timeout -1` (the MOK manager's default is ten seconds: missed, the request is dropped and
+   the driver never loads, which is what happened in the VM); `mokutil --import
+   /var/lib/dkms/mok.pub --hash-file`, the one-time password hashed by `openssl passwd -6
+   -stdin`, never on a command line. At the next start the person enrolls the key on shim's
+   blue screen.
+
+Measured in a VM with Secure Boot (no NVIDIA card in it): before enrolling, the module is
+refused ("Key was rejected by service"); after, the kernel loads it and it stops only at "No
+NVIDIA GPU found"; Xorg 0 denials. What only a real card can confirm: the Xorg profile rules for
+the device nodes and libraries, and the frame rate.
+
 ### Persistence
 Live-first is the default on both. The page explains that choosing persistence means the
 session survives seizure of the machine, and that the LUKS passphrase is the only thing

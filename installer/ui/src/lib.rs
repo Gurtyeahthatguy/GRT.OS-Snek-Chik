@@ -21,7 +21,7 @@ use grt_installer_core::install::{self, Credentials, Outcome};
 use grt_installer_core::manifest::{Entry, Manifest, State};
 use grt_installer_core::network::{self, Choices, VpnChoice};
 use grt_installer_core::target::{self, Layout};
-use grt_installer_core::{persistence, record, vpn};
+use grt_installer_core::{nvidia, persistence, record, vpn};
 use std::path::PathBuf;
 use gtk::glib;
 use gtk::prelude::*;
@@ -94,6 +94,12 @@ struct Setup {
     persist: bool,
     persist_pass: String,
     persist_pass_again: String,
+    /// Install the proprietary NVIDIA driver (installed Snek, with a card).
+    nvidia: bool,
+    /// Secure Boot is on, so the driver's key needs a one-time password.
+    secure_boot: bool,
+    mok_pass: String,
+    mok_pass_again: String,
 }
 
 impl Setup {
@@ -133,6 +139,10 @@ impl Setup {
             persist: false,
             persist_pass: String::new(),
             persist_pass_again: String::new(),
+            nvidia: false,
+            secure_boot: false,
+            mok_pass: String::new(),
+            mok_pass_again: String::new(),
         }
     }
 
@@ -141,6 +151,14 @@ impl Setup {
     /// typed differently twice must stop the installation, not pick one of
     /// the two.
     fn missing(&self) -> Option<&'static str> {
+        if self.nvidia && self.secure_boot {
+            if self.mok_pass.is_empty() {
+                return Some("the NVIDIA driver's key needs a one-time password (the graphics page)");
+            }
+            if self.mok_pass != self.mok_pass_again {
+                return Some("the two one-time passwords are not the same (the graphics page)");
+            }
+        }
         if self.persist {
             if self.disk.is_some() {
                 return Some("persistence and an installation to disk exclude each other: an installed system keeps everything already (the persistence page)");
@@ -236,6 +254,10 @@ pub struct Wizard {
     /// The stick the live system started from, or why persistence cannot be
     /// offered. Looked at once, when the window opens.
     stick: Result<persistence::Stick, persistence::Unavailable>,
+    /// NVIDIA display controllers on this machine, and whether Secure Boot is
+    /// on. Looked at once, when the window opens.
+    gpus: Vec<nvidia::Gpu>,
+    secure_boot: bool,
 }
 
 impl Wizard {
@@ -261,6 +283,8 @@ impl Wizard {
             live_cmdline,
             disks,
             stick: persistence::probe(),
+            gpus: nvidia::detect_here(),
+            secure_boot: nvidia::secure_boot_here(),
         }
     }
 
@@ -357,6 +381,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
         // The live system's own name, and the same on every GRT system: a
         // default of "snek" or "chik" told every network which system it was.
         hostname: "grt".to_string(),
+        secure_boot: w.secure_boot,
         ..Setup::new(fw_profile(w.branding.profile))
     }));
 
@@ -411,7 +436,7 @@ fn build(app: &gtk::Application, w: Rc<Wizard>, opts: Rc<Options>) {
     stack.add_named(&software_page(&w, setup.clone()), Some("software"));
     stack.add_named(&dns_page(&w, setup.clone()), Some("dns"));
     stack.add_named(&vpn_page(&w, setup.clone(), &window), Some("vpn"));
-    stack.add_named(&gpu_page(&w), Some("gpu"));
+    stack.add_named(&gpu_page(&w, setup.clone()), Some("gpu"));
     stack.add_named(&target_page(&w, setup.clone()), Some("target"));
     stack.add_named(&account_page(setup.clone()), Some("account"));
     stack.add_named(&persistence_page(&w, setup.clone()), Some("persistence"));
@@ -587,13 +612,13 @@ fn threat_page() -> gtk::Box {
     p
 }
 
-/// Information, not a choice, on both systems.
+/// Information on Chik and on a live system; on an installed Snek with an
+/// NVIDIA card, the proprietary driver as a choice.
 ///
-/// The proprietary drivers are not on this medium: they come from Debian's
-/// non-free archive over the network, build a kernel module, and under Secure
-/// Boot need that module signed with a key you enroll yourself. A page that
-/// offered them here would be a page offering a plan.
-fn gpu_page(w: &Wizard) -> gtk::Box {
+/// The driver is not on this medium: it comes from Debian's non-free archive
+/// over the network, builds a kernel module, and under Secure Boot needs that
+/// module signed with a key enrolled at the next start (grt_installer_core::nvidia).
+fn gpu_page(w: &Wizard, setup: Rc<RefCell<Setup>>) -> gtk::Box {
     let p = page();
     p.append(&heading("Graphics drivers"));
     p.append(&body(
@@ -609,17 +634,77 @@ fn gpu_page(w: &Wizard) -> gtk::Box {
         );
         k.add_css_class("grt-warn");
         p.append(&k);
-    } else {
-        p.append(&body(
-            "Most games on an NVIDIA card need the proprietary driver. It is not on this \
-             medium and this installer does not install it: it comes from Debian's \
-             non-free archive over the network, builds a kernel module, and with Secure \
-             Boot on needs that module signed with a key you enroll. When you want it, \
-             after installing: sudo apt install nvidia-driver, from a terminal, with the \
-             non-free archive enabled — and know that it is a closed binary in the \
-             kernel, covered by no sandbox.",
-        ));
+        return p;
     }
+    if let Err(why) = nvidia::availability(w.branding.profile, w.live(), &w.gpus) {
+        p.append(&body(&format!(
+            "Most games on an NVIDIA card need the proprietary driver. It is not offered \
+             here: {why}. On an installed system with an NVIDIA card this page installs it, \
+             from Debian's non-free archive, over the network."
+        )));
+        return p;
+    }
+    let cards = w.gpus.iter().map(|g| g.slot.as_str()).collect::<Vec<_>>().join(", ");
+    p.append(&body(&format!(
+        "This machine has an NVIDIA card ({cards}). Most games on it need the proprietary \
+         driver. It comes from Debian's non-free archive, over the network; Debian's \
+         nvidia-detect picks the package for the card, and the module is built here."
+    )));
+    let cost = body(
+        "What it costs: a closed binary inside the kernel, covered by no sandbox; and a \
+         signing key on this disk that root can use to sign any kernel module the \
+         firmware will then accept.",
+    );
+    cost.add_css_class("grt-warn");
+    p.append(&cost);
+    let check = gtk::CheckButton::with_label("Install the proprietary NVIDIA driver (needs the network)");
+    p.append(&check);
+
+    let s = setup.clone();
+    if !w.secure_boot {
+        p.append(&body("Secure Boot is off, so there is no key to enroll: restart afterwards and the driver is used."));
+        check.connect_toggled(move |c| s.borrow_mut().nvidia = c.is_active());
+        return p;
+    }
+    p.append(&body(
+        "Secure Boot is on. The module is signed with a key that has to be enrolled at \
+         the next start: choose a one-time password now. Restarting, a blue screen \
+         appears and waits: choose Enroll MOK, Continue, Yes, type this password, then \
+         Reboot. It is used that once.",
+    ));
+    let pass = gtk::PasswordEntry::builder()
+        .show_peek_icon(true)
+        .placeholder_text("One-time password")
+        .sensitive(false)
+        .build();
+    let again = gtk::PasswordEntry::builder()
+        .show_peek_icon(true)
+        .placeholder_text("One-time password again")
+        .sensitive(false)
+        .build();
+    p.append(&pass);
+    p.append(&again);
+    let mismatch = body("The two passwords are not the same.");
+    mismatch.add_css_class("grt-warn");
+    mismatch.set_visible(false);
+    p.append(&mismatch);
+    let (a, b) = (pass.clone(), again.clone());
+    check.connect_toggled(move |c| {
+        s.borrow_mut().nvidia = c.is_active();
+        a.set_sensitive(c.is_active());
+        b.set_sensitive(c.is_active());
+    });
+    let s = setup.clone();
+    let (a, b, m) = (pass.clone(), again.clone(), mismatch.clone());
+    let update = move || {
+        let mut st = s.borrow_mut();
+        st.mok_pass = a.text().to_string();
+        st.mok_pass_again = b.text().to_string();
+        m.set_visible(!st.mok_pass_again.is_empty() && st.mok_pass != st.mok_pass_again);
+    };
+    let u1 = update.clone();
+    pass.connect_changed(move |_| u1());
+    again.connect_changed(move |_| update());
     p
 }
 
@@ -1480,6 +1565,13 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
             }
 
             text.push('\n');
+            if s.nvidia {
+                text.push_str("The NVIDIA driver:\n");
+                for st in nvidia::steps(&nvidia::Driver::Detect, s.secure_boot) {
+                    text.push_str(&format!("    {}\n", st.line));
+                }
+                text.push('\n');
+            }
             if s.persist {
                 text.push_str("Persistence:\n");
                 match &stick {
@@ -1781,6 +1873,19 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
                     Err(e) => append_and_draw(log, &format!("note       the programs will not come back after a reboot: {e}")),
                 }
             }
+        }
+    }
+
+    if s.nvidia {
+        append_and_draw(log, "— the NVIDIA driver —");
+        if let Err(why) = nvidia::availability(profile, w.live(), &w.gpus) {
+            append_and_draw(log, &format!("refused: {why}"));
+            return false;
+        }
+        let pass = s.secure_boot.then_some(s.mok_pass.as_str());
+        if !nvidia::install(&nvidia::Driver::Detect, s.secure_boot, pass, mode, |l| append_and_draw(log, l)) {
+            append_and_draw(log, "stopped here: nothing after this was run");
+            return false;
         }
     }
 
