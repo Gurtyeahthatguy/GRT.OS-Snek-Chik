@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# GRT Settings: what each program may do, what the firewall lets out and why,
+# the camera and the microphone. Runs as the person, with no privileges.
+[Desktop Entry]
+Type=Application
+Name=GRT Settings
+GenericName=Permissions
+Comment=What each program may do, and what this machine may send out
+Exec=grt-settings
+TryExec=grt-settings
+Icon=preferences-system-privacy
+Terminal=false
+Categories=Settings;System;
+Keywords=permissions;privacy;firewall;camera;microphone;apparmor;

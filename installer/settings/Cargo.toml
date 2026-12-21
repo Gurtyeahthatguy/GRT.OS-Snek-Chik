@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "grt-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+grt-installer-core.workspace = true
+gtk = { package = "gtk4", version = "0.9", features = ["v4_12"] }

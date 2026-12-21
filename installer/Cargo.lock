@@ -323,6 +323,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "grt-settings"
+version = "0.1.0"
+dependencies = [
+ "grt-installer-core",
+ "gtk4",
+]
+
+[[package]]
 name = "gsk4"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

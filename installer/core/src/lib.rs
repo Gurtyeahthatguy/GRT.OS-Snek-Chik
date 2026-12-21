@@ -23,6 +23,7 @@ pub mod record;
 pub mod cli;
 pub mod persistence;
 pub mod nvidia;
+pub mod permissions;
 
 pub use manifest::{Entry, Manifest, State};
 pub use disk::{Disk, Refusal};

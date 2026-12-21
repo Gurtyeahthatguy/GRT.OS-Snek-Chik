@@ -101,7 +101,7 @@ if [ "${GRT_SKIP_INSTALLER:-0}" = "1" ]; then
 else
 	"$ENGINE" build -q -t grt-installer-build:trixie -f "$ROOT/installer/Containerfile" "$ROOT/installer" >/dev/null
 	"$ENGINE" run --rm -v "$ROOT/installer:/src:Z" grt-installer-build:trixie \
-		cargo build --release --bin "grt-installer-$PROFILE" >/dev/null 2>&1 || {
+		cargo build --release --bin "grt-installer-$PROFILE" --bin grt-settings >/dev/null 2>&1 || {
 			echo "the installer did not build; fix that before shipping an image without it" >&2
 			exit 1
 		}
@@ -117,6 +117,11 @@ else
 	cp "$ROOT/installer/manifests/software.yaml" \
 	   "$BUILD/config/includes.chroot/usr/share/grt/installer/software.yaml"
 	echo "staged grt-installer-$PROFILE ($(du -h "$BIN" | cut -f1))"
+	# GRT Settings: one binary for both systems, which reads /etc/grt-os/profile.
+	SET="$ROOT/installer/target/release/grt-settings"
+	[ -x "$SET" ] || { echo "no grt-settings binary at $SET" >&2; exit 1; }
+	cp "$SET" "$BUILD/config/includes.chroot/usr/bin/grt-settings"
+	echo "staged grt-settings ($(du -h "$SET" | cut -f1))"
 fi
 
 # ---- stage the GRT suite packages ------------------------------------------
