@@ -342,12 +342,14 @@ row:selected:focus, treeview.view:selected:focus, iconview:selected:focus,
 	background-color: #5c4700;
 	color: #ffcc00;
 }
-/* The panel's volume and keyboard layout in yellow, like the network icon
-   beside them. Both draw in the text colour, white: the volume is a symbolic
-   icon and the layout a word. The panel names each plugin "<name>-<id>", and
-   xfce4-panel.xml gives the layout id 20. */
+/* The panel's volume, keyboard layout and battery in yellow, like the
+   network icon beside them. They draw in the text colour, white: the volume
+   and the battery are symbolic icons, the layout a word. The panel names each
+   plugin "<name>-<id>"; xfce4-panel.xml gives the layout id 20 and the power
+   manager 21. */
 #pulseaudio-button, #pulseaudio-button image,
-#xkb-20, #xkb-20 * {
+#xkb-20, #xkb-20 *,
+#power-manager-plugin-21, #power-manager-plugin-21 * {
 	color: #ffcc00;
 }
 /* A window that draws its own title bar never gets xfwm4's title font: the
