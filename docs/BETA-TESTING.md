@@ -43,6 +43,8 @@ tests had missed. The ones in the system are fixed:
   systems were always on UTC, an hour behind in Italy. The live system stays on UTC on purpose.
 - **GRT Sentry's scheduled scan says when it has finished**: its notification was refused by
   its own confinement.
+- **A laptop shows its battery, and its brightness keys work** (H-08, H-15): XFCE's power manager
+  was not in either image.
 - **(Chik) A computer with speakers and no microphone keeps its sound.** The service that mutes
   the microphone at login muted the speakers instead when there was no microphone to mute.
 - **The live system switches itself off.** Started from a DVD, or in a VirtualBox machine with
@@ -163,7 +165,7 @@ Report what **works** too: "B-01 to H-12 all OK on a ThinkPad T480" is valuable.
 | H-12 | USB stick plugged in **after** boot | (Snek) appears under Devices in the file manager; one click opens it. (Chik) see H-13: plugged in after boot it does not work, by design; plugged in **before** boot it appears the same way |
 | H-13 | (Chik) A USB Wi-Fi dongle or other device needing a driver, plugged in **after** boot | **Does not work, by design** (module loading is closed after boot). Plugged in before boot, it works |
 | H-14 | Suspend (close the lid) and resume | Resumes. Installed system: asks your password. Live system: no lock |
-| H-15 | Battery level shown, laptop runs on battery | Works |
+| H-15 | Battery level shown, laptop runs on battery | A battery icon in the panel, beside the volume; clicking it shows the charge and the screen's brightness. Unplugged, the laptop keeps running |
 | H-16 | GPU: note the driver in use (`lspci -k | grep -A3 VGA`) | Open-source driver (amdgpu / i915 / nouveau). Note any glitches |
 | H-17 | HiDPI screen | Text readable; note if scaling is wrong |
 

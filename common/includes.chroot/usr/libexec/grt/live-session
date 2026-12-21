@@ -15,3 +15,7 @@ grep -qw 'boot=live' /proc/cmdline || exit 0
 xfconf-query -c xfce4-screensaver -p /lock/enabled -n -t bool -s false
 xfconf-query -c xfce4-screensaver -p /lock/saver-activation/enabled -n -t bool -s false
 xfconf-query -c xfce4-screensaver -p /lock/sleep-activation -n -t bool -s false
+# xfce4-power-manager locks on suspend and on closing the lid on its own account,
+# through xflock4, whatever the screensaver says: the same lock, by another door.
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lock-screen-suspend-hibernate -n -t bool -s false
+xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/lid-trigger-lock-screen -n -t bool -s false

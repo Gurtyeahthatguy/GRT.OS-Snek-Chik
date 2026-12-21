@@ -93,6 +93,13 @@ pavucontrol
 # use, with no way to switch to the other — measured in the Full Beta's test:
 # Italian added, English still typed.
 xfce4-xkb-plugin
+# The battery, the screen's brightness keys, and what closing the lid does: XFCE
+# does all three through its power manager, and up to the Full Beta it was not
+# in the image — no battery level in the panel (test H-15) and brightness keys
+# that did nothing. upower comes with it; on the live system it does not lock on
+# suspend (live-session).
+xfce4-power-manager
+xfce4-power-manager-plugins
 
 # --- drawing icons ---
 # The SVG loader for gdk-pixbuf, which is how GTK draws any icon that is a

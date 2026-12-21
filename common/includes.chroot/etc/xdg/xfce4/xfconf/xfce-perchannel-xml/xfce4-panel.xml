@@ -6,7 +6,8 @@
      was no sound to set and no way to set it; its keyboard shortcuts make the
      laptop's volume keys work (test H-08). The keyboard layout, plugin-20, as
      text: with two layouts set, clicking it is the way from one to the other
-     (test H-11). -->
+     (test H-11). And the power manager, plugin-21: the battery level and the
+     screen's brightness (test H-15). -->
 <channel name="xfce4-panel" version="1.0">
   <property name="configver" type="int" value="2"/>
   <property name="panels" type="array">
@@ -27,6 +28,7 @@
         <value type="int" value="5"/>
         <value type="int" value="6"/>
         <value type="int" value="20"/>
+        <value type="int" value="21"/>
         <value type="int" value="19"/>
         <value type="int" value="7"/>
         <value type="int" value="8"/>
@@ -72,6 +74,7 @@
       <property name="display-type" type="uint" value="1"/>
       <property name="group-policy" type="uint" value="0"/>
     </property>
+    <property name="plugin-21" type="string" value="power-manager-plugin"/>
     <property name="plugin-19" type="string" value="pulseaudio">
       <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
     </property>
