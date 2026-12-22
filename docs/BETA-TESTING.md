@@ -6,8 +6,11 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `855bed68fed93072dcbc052aaf01451f5133f21fbc4ea76e5695a699ba87eb36` |
-| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `44d4054dff359dae5b50226995f59082e9dded41adbee2dee5966edef710e7b3` |
+| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `8fd1086bfe255e705408347ac9847882ea052d522696c2e734211971d2cbc38c` |
+| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `cfb5cd9db4c68e4fc5da4b50fb28452faf530412b36e30905b7af5bd0eea30f4` |
+
+Both images are built from commit c9c1b22 of this repository, and building that commit again
+gives the same bytes.
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
 - **Chik** — hardened: no gaming, locked-down kernel, no plaintext DNS, VPN kill switch mandatory.
