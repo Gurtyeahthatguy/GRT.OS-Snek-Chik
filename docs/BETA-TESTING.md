@@ -48,6 +48,12 @@ tests had missed. The ones in the system are fixed:
   its own confinement.
 - **A laptop shows its battery, and its brightness keys work** (H-08, H-15): XFCE's power manager
   was not in either image.
+- **New: GRT Settings** (K-11), in Settings: what each installed GRT program may do, the
+  firewall's exceptions with their reasons, the camera and the microphone (with a Mute button),
+  and on Snek the Flatpak programs' permissions.
+- **New on Snek: the proprietary NVIDIA driver from GRT Software** (10-03), with the Secure Boot
+  key it needs. Tried in virtual machines up to the key's enrolment; never on a real card, so
+  this test is the one we most need from anyone with an NVIDIA card.
 - **(Chik) A computer with speakers and no microphone keeps its sound.** The service that mutes
   the microphone at login muted the speakers instead when there was no microphone to mute.
 - **The live system switches itself off.** Started from a DVD, or in a VirtualBox machine with
@@ -207,6 +213,7 @@ Screenshots are the best report here. A screenshot: the Print Screen key, or
 | K-07 | `fc-match "Old English Text MT"` in a terminal | `UnifrakturMaguntia-Book.ttf: "UnifrakturMaguntia" "Book"` — the free blackletter that stands in for it |
 | K-09 | Open any GRT program (GRT Paper, GRT Notes, GRT Sentry...) | The title bar is the GRT one. The inside is the program's own palette (Settings → Theme), not yet yellow and black: a known gap |
 | K-10 | The right end of the panel | The network, the keyboard layout (`us`) and the volume are all yellow |
+| K-11 | Settings → GRT Settings | Lists the GRT programs you installed and what each may do, the files of the firewall with their reasons, the camera and the microphone; on Snek, the Flatpak programs. Mute and Unmute change the microphone |
 | K-08 | Anything you have to read quickly — menus, buttons, dialogs, documents | Ordinary lettering, not blackletter. Tell us if anything you need to read is hard to read |
 
 ## I. The installer ("GRT Software" in the menu)
@@ -366,7 +373,8 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 
 ## Known gaps in this beta — no need to report these
 
-- No "GRT Settings" panel; settings are changed by reopening the installer.
+- GRT Settings shows permissions and changes only the microphone; network settings are changed by
+  reopening the installer.
 - OCR in GRT Read fails ("Recognise text failed: NetworkError"). Fixed in the GRT programs'
   next release.
 - The GRT programs are drawn in their own palettes, not yet in yellow and black.

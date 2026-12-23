@@ -90,9 +90,17 @@ started.
 **Metadata.** GRT Read rebuilds the files it saves and clears their metadata. There is no
 system-wide switch for this, on either system.
 
-**Not built: one GRT Settings panel.** The design calls for a single panel covering suite-wide
-behaviour — ephemeral mode, metadata stripping, the document folder — so that ten programs are not
-configured one by one. It does not exist; each program has its own settings.
+**GRT Settings: the permissions page.** `grt-settings` (installer/settings) shows, on both systems,
+what each installed GRT program may do (read from its AppArmor profile: network or none, the
+folders it may save in, Sentry's reads and quarantine), every exception of the firewall with the
+reason its file gives, the camera and the microphone, and on Snek every Flatpak program's
+permissions. It changes only the microphone; network exceptions are changed in GRT Software,
+Flatpak permissions in Flatseal, AppArmor profiles never from a window.
+
+**Not built: suite-wide behaviour in GRT Settings.** The design also calls for ephemeral mode,
+metadata stripping and the document folder in one place, so that ten programs are not configured
+one by one. That needs the programs to read a shared setting, which is GRT Suite work; each
+program still has its own settings.
 
 **No account, ever.** No suite module asks for a login, a sync service, or a cloud backend on
 either system. If a future GRT product needs one, it does not ship in the ISO.
