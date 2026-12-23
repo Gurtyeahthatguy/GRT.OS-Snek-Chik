@@ -20,7 +20,7 @@ absence.
 |---|---|---|
 | Release owner | GRT Project | Final call on what ships. Breaks ties. Cannot be on the rota every week |
 | On-duty maintainer | rota | The week's CVEs, rebuilds, and the status message |
-| Security contact | one named person + one backup | The address in `SECURITY.md`. Must answer within 72h |
+| Security contact | one named person + one backup | Answers GitHub's private vulnerability reports (`SECURITY.md`), which must be switched on in the repository's settings at the first push. Must answer within 72h |
 | Installer owner | one person | The installer is the largest and most fragile component; it needs a specific owner |
 
 ## Bus factor

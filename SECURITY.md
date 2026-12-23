@@ -6,9 +6,10 @@ rebuilt image before it is described in public.
 
 ## Reporting a vulnerability
 
-Write to the security contact: **(to be named before 0.1.0; see MAINTENANCE.md)**.
-Until then, a beta tester reports to whoever gave them the image, and says that it is a
-security report.
+Use the repository's private vulnerability reporting: on its GitHub page, **Security →
+Report a vulnerability**. The report is seen only by the project's maintainers and by you,
+and stays private until a fixed image is out. Before the repository is public, a beta tester
+reports to whoever gave them the image, and says that it is a security report.
 
 Please include the image's file name and its sha256, what you did, what happened, and what
 you expected. A report needs no proof of concept: "this file is world-readable and should

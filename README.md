@@ -106,7 +106,7 @@ people able to build and sign a release, twelve-month checkpoint — see
 
 ## Open decisions
 
-- Names on the rota, the security contact, and the installer owner
+- Names on the rota, the security contact (who answers GitHub's private reports), and the installer owner
 - Release cadence: follow Debian point releases, or independent
 - Whether Chik ships a hardened Firefox profile or leaves Firefox stock
 - Before writing code: does Bazzite already cover Snek, and Kicksecure already cover Chik?
