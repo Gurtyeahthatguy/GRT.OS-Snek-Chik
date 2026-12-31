@@ -13,7 +13,9 @@ POOL=/usr/share/grt/pool
 
 [ -r "$LIST" ] || exit 0
 
-pkgs=$(grep -vE '^[[:space:]]*(#|$)' "$LIST" | tr '\n' ' ')
+# Package names and nothing else: the list is in a home its owner can write to,
+# and a line such as "-o=APT::..." would be an option to an apt-get run as root.
+pkgs=$(grep -xE '[a-z0-9][a-z0-9+.-]+' "$LIST" | tr '\n' ' ')
 [ -n "$pkgs" ] || exit 0
 
 echo "restoring: $pkgs"

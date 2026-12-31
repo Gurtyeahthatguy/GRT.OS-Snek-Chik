@@ -13,31 +13,34 @@ systemctl mask swap.target hibernate.target hybrid-sleep.target \
 	suspend-then-hibernate.target systemd-hibernate.service 2>/dev/null || true
 sed -i '/\sswap\s/d' /etc/fstab 2>/dev/null || true
 
-# --- RAM wipe on shutdown -----------------------------------------------------
+# --- RAM wipe on the next boot -----------------------------------------------------
 # Sets the UEFI MemoryOverwriteRequest bit, which asks the firmware to clear
 # memory on the next boot. This is the mechanism the TCG defined for exactly this
 # and it is far more reliable than a userspace tool racing the power supply.
 #
 # Honest limits, and they belong in the README rather than a footnote:
-#   - it works on the next boot, not at power-off. Pulling the battery out mid-
-#     session defeats it
+#   - it works on the next boot of this machine, not at power-off. Memory
+#     moved to another machine is not covered
 #   - firmware that ignores the bit exists, and there is no way to detect that
 #     from the OS
 #   - init_on_free=1 is the real everyday defence: freed pages are already zeroed
+#
+# Set at the start, so a reset or a pulled plug mid-session is covered too. It
+# used to be the ExecStop of a unit started by shutdown.target, which nothing
+# ever stopped, so it never ran. Debian's kernel asks for the same thing when it
+# starts from EFI; this asks again and says when the firmware refuses.
 cat > /usr/lib/systemd/system/grt-memory-overwrite.service <<'EOF'
 [Unit]
 Description=Request firmware memory overwrite on next boot (cold boot mitigation)
-DefaultDependencies=no
-Before=shutdown.target
 ConditionPathExists=/sys/firmware/efi/efivars
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStop=/usr/libexec/grt/set-mor-bit
+ExecStart=/usr/libexec/grt/set-mor-bit
 
 [Install]
-WantedBy=shutdown.target
+WantedBy=multi-user.target
 EOF
 
 mkdir -p /usr/libexec/grt
@@ -46,10 +49,15 @@ cat > /usr/libexec/grt/set-mor-bit <<'EOF'
 # SPDX-License-Identifier: MIT
 set -e
 VAR=/sys/firmware/efi/efivars/MemoryOverwriteRequestControl-e20939be-32d4-41be-a150-897f85d49829
-[ -e "$VAR" ] || exit 0
+[ -e "$VAR" ] || { echo "this firmware has no memory overwrite request"; exit 0; }
 chattr -i "$VAR" 2>/dev/null || true
-# 4-byte EFI attribute header (NV+BS+RT), then the value 0x01.
-printf '\x07\x00\x00\x00\x01' > "$VAR" 2>/dev/null || true
+# 4-byte EFI attribute header (NV+BS+RT), then the value 0x01. In octal: dash's
+# printf does not know \x and wrote the backslashes themselves.
+if printf '\007\000\000\000\001' > "$VAR"; then
+	echo "memory overwrite requested for the next boot"
+else
+	echo "the firmware refused the memory overwrite request"
+fi
 EOF
 chmod 0755 /usr/libexec/grt/set-mor-bit
 systemctl enable grt-memory-overwrite.service

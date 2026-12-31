@@ -163,7 +163,17 @@ fi
 # Without the gate the check runs before that and reports a missing user on a
 # system where the account is about to appear — which is exactly what it did,
 # while the graphical session came up perfectly two seconds later.
-if [ ! -e /var/lib/live/config/user-setup ]; then
+if ! grep -qw 'boot=live' /proc/cmdline; then
+	# Installed: nothing of the live account's access may be here. The installer
+	# removes each of these; an account named like the live one would inherit it.
+	left=""
+	grep -rqsE '^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*[^[:space:]]' /etc/lightdm && left="$left autologin"
+	[ -e /etc/sudoers.d/live ] && left="$left sudoers.d/live"
+	[ -e /usr/share/polkit-1/rules.d/sudo_on_live.rules ] && left="$left sudo_on_live.rules"
+	[ -z "$left" ] \
+		&& ok "installed: no autologin and no passwordless rule from the live system" \
+		|| bad "live leftovers" "on an installed system:$left"
+elif [ ! -e /var/lib/live/config/user-setup ]; then
 	none "autologin (live-config has not created the account yet)"
 	au=""
 else
@@ -249,8 +259,11 @@ for entry in /usr/share/applications/*.desktop; do
 	[ -f "$entry" ] || continue
 	icon=$(grep -m1 '^Icon=' "$entry" | cut -d= -f2-)
 	[ -n "$icon" ] || continue
+	# An entry whose program is not installed is not in the menu, icon or not.
+	try=$(grep -m1 '^TryExec=' "$entry" | cut -d= -f2-)
+	[ -z "$try" ] || command -v "$try" >/dev/null 2>&1 || continue
 	case "$(basename "$entry")" in
-		grt-*)
+		grt-*|"GRT "*)
 			if icon_resolves "$icon"; then
 				icons_ours=$((icons_ours+1))
 			else

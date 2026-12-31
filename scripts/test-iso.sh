@@ -35,6 +35,8 @@ mkdir -p "$OUT"
 # GRT_TEST_PASS=2 skips the Secure Boot pass and its 90 second wait, for when you
 # are iterating on the runtime assertions.
 PASSES="${GRT_TEST_PASS:-all}"
+NAME="$(basename "$ISO" .iso)"
+SB_FAILED=0
 
 OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
 OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
@@ -102,7 +104,6 @@ qemu-system-x86_64 \
 # overriding the colours the whole time. A claim about what a screen shows is
 # checked by looking at the screen.
 sleep "${GRT_MENU_WAIT:-$([ -n "$ACCEL" ] && echo 7 || echo 30)}"
-NAME="$(basename "$ISO" .iso)"
 MENU_PNG="$OUT/bootmenu-$NAME.png"
 # Named after the image too, and for the same reason as the serial log below.
 SB_PNG="$OUT/secureboot-$NAME.png"
@@ -193,7 +194,8 @@ PYEOF
 		echo "   prompt is a real failure; a plain black frame is usually the wait."
 	fi
 else
-	echo "   no screenshot captured"
+	echo "   FAIL: no screenshot captured"
+	SB_FAILED=1
 fi
 fi
 
@@ -212,38 +214,55 @@ echo "== pass 2: runtime assertions =="
 # unexpanded, and live-boot then looks for an ISO at a path that is the literal
 # string. The medium is attached as a cdrom here, so live-boot finds it by
 # scanning; drop the parameter rather than pass it a value that cannot work.
-CMDLINE=$(grep -m1 -o 'boot=live[^"]*' "$WORK/grub.cfg" | head -1 \
-	| sed -e 's/findiso=[^ ]*//' -e 's/[[:space:]]*$//')
+clean() { sed -e 's/findiso=[^ ]*//' -e 's/[[:space:]]*$//'; }
+CMDLINE=$(grep -m1 -o 'boot=live[^"]*' "$WORK/grub.cfg" | clean)
+FAILSAFE=$(grep -A4 'menuentry .*fail-safe' "$WORK/grub.cfg" | grep -m1 -o 'boot=live[^"]*' | clean || true)
 [ -n "$CMDLINE" ] || { echo "could not read the command line from the ISO" >&2; exit 1; }
-echo "   command line from the ISO: $CMDLINE"
+[ -n "$FAILSAFE" ] || { echo "could not read the fail-safe entry from the ISO" >&2; exit 1; }
+
+# One boot with the command line of one menu entry, and the selftest's verdict.
+selftest_boot() {
+	local entry="$1" cmdline="$2" serial="$3"
+	echo "   command line of the $entry entry: $cmdline"
+	: > "$serial"
+	# A boot that hangs must end by itself: without this the whole test waits
+	# forever and reports nothing.
+	timeout 420 qemu-system-x86_64 \
+		-machine q35 -m 2048 -smp 2 $ACCEL \
+		-kernel "$WORK/vmlinuz" -initrd "$WORK/initrd.img" \
+		-append "$cmdline console=ttyS0,115200 systemd.run=/usr/libexec/grt/selftest systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
+		-drive file="$ISO",media=cdrom,readonly=on \
+		-display none -serial file:"$serial" \
+		-no-reboot || echo "   (qemu exited non-zero or timed out)"
+
+	sed -n '/GRT OS self test/,$p' "$serial" 2>/dev/null || true
+	echo
+	if grep -q 'GRT-SELFTEST-RESULT: PASS' "$serial" 2>/dev/null; then
+		echo "selftest PASSED ($entry entry)"
+	elif grep -q 'GRT-SELFTEST-RESULT: FAIL' "$serial" 2>/dev/null; then
+		echo "selftest FAILED ($entry entry): see $serial"
+		return 1
+	else
+		echo "selftest did not report ($entry entry): the system may not have reached it."
+		echo "Full serial output: $serial ($(wc -l < "$serial" 2>/dev/null || echo 0) lines)"
+		return 1
+	fi
+}
 
 # Named after the image. It used to be one fixed name for every run, so two
-# runs at once wrote over each other's serial log — and the report for one
+# runs at once wrote over each other's serial log, and the report for one
 # system was then read out of the other system's boot. Found exactly that way.
-SERIAL="$OUT/selftest-$NAME.log"
-: > "$SERIAL"
-# A boot that hangs must end by itself: without this the whole test waits forever
-# and reports nothing.
-timeout 420 qemu-system-x86_64 \
-	-machine q35 -m 2048 -smp 2 $ACCEL \
-	-kernel "$WORK/vmlinuz" -initrd "$WORK/initrd.img" \
-	-append "$CMDLINE console=ttyS0,115200 systemd.run=/usr/libexec/grt/selftest systemd.run_success_action=poweroff systemd.run_failure_action=poweroff" \
-	-drive file="$ISO",media=cdrom,readonly=on \
-	-display none -serial file:"$SERIAL" \
-	-no-reboot || echo "   (qemu exited non-zero or timed out)"
+ST_FAILED=0
+selftest_boot default "$CMDLINE" "$OUT/selftest-$NAME.log" || ST_FAILED=1
+echo
+# The fail-safe entry had none of the protections through the Full Beta: it was
+# the one entry no test started.
+selftest_boot fail-safe "$FAILSAFE" "$OUT/selftest-failsafe-$NAME.log" || ST_FAILED=1
 
-sed -n '/GRT OS self test/,$p' "$SERIAL" 2>/dev/null || true
-
-if grep -q 'GRT-SELFTEST-RESULT: PASS' "$SERIAL" 2>/dev/null; then
-	echo
-	echo "selftest PASSED"
-elif grep -q 'GRT-SELFTEST-RESULT: FAIL' "$SERIAL" 2>/dev/null; then
-	echo
-	echo "selftest FAILED — see out/test/selftest.log"
-	exit 1
-else
-	echo
-	echo "selftest did not report — the system may not have reached it."
-	echo "Full serial output: out/test/selftest.log ($(wc -l < "$SERIAL" 2>/dev/null || echo 0) lines)"
+# Last, so that a failed first pass still reports the second one. It used to be
+# printed and forgotten: a blank screen under Secure Boot passed the gate.
+if [ "$SB_FAILED" = 1 ]; then
+	echo "pass 1 (Secure Boot) FAILED: see above"
 	exit 1
 fi
+[ "$ST_FAILED" = 0 ] || exit 1

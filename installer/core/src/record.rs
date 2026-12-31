@@ -11,9 +11,9 @@
 use crate::answer::{Answers, Secret, VpnRecord};
 use crate::firewall::Profile;
 use crate::manifest::{Entry, Manifest};
-use crate::{network, vpn};
-use std::path::PathBuf;
-use std::process::Command;
+use crate::{network, nvidia, persistence, vpn};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 pub const ANSWER_FILE: &str = "/etc/grt-os/install.yaml";
 
@@ -63,21 +63,46 @@ pub fn remember_selection(entries: &[&Entry]) -> Result<PathBuf, String> {
     let (home, owner) = invoking_home().ok_or("no home directory to write the list to")?;
     let dir = home.join(".config/grt");
     let path = dir.join("software.list");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let body: String = entries
         .iter()
         .flat_map(|e| e.apt_packages())
         .map(|p| format!("{p}\n"))
         .collect();
-    std::fs::write(&path, body).map_err(|e| format!("{}: {e}", path.display()))?;
-    if let Some((uid, gid)) = owner {
-        // Written as root into someone else's home: theirs, or they cannot
-        // change it and the next run as them cannot either.
-        for p in [home.join(".config"), dir.clone(), path.clone()] {
-            let _ = std::os::unix::fs::chown(&p, Some(uid), Some(gid));
-        }
-    }
+    write_as(owner, &dir, &path, &body)?;
     Ok(path)
+}
+
+/// Writes a file in a person's home, as that person.
+///
+/// Not as root with a chown after it: the home is theirs, so any part of the
+/// path can be a link, and root would write and give away whatever it names.
+fn write_as(owner: Option<(u32, u32)>, dir: &Path, path: &Path, body: &str) -> Result<(), String> {
+    use std::io::Write as _;
+    use std::os::unix::process::CommandExt as _;
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args(["-c", "mkdir -p -- \"$1\" && cat > \"$2\"", "sh"])
+        .arg(dir)
+        .arg(path)
+        .current_dir("/")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    if let Some((uid, gid)) = owner {
+        // As root, setting the uid also drops root's supplementary groups.
+        cmd.uid(uid).gid(gid);
+    }
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut child = cmd.spawn().map_err(fail)?;
+    if let Some(mut i) = child.stdin.take() {
+        // A shell that already failed has closed this; its own error is below.
+        let _ = i.write_all(body.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(fail)?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("{}: {}", path.display(), String::from_utf8_lossy(&out.stderr).trim()))
+    }
 }
 
 /// Where the network choice is kept for the next boot: in /home, which is what
@@ -189,8 +214,8 @@ pub fn answers_now(os_name: &str, profile: Profile, manifest: &Manifest) -> Answ
             .filter(|e| manifest.browser.iter().any(|b| b.id == e.id))
             .map(|e| e.name.clone())
             .collect(),
-        proprietary_gpu_driver: false,
-        persistence: false,
+        proprietary_gpu_driver: nvidia::installed(Path::new(nvidia::DKMS_DIR)),
+        persistence: persistence::in_use_here(),
         software: installed.iter().map(|e| e.id.clone()).collect(),
         secrets,
     }
@@ -219,6 +244,19 @@ mod tests {
         assert!(r.contains("\nkill_switch=yes\n"));
         assert!(r.contains("\nvirustotal=no\n"));
         assert!(!r.contains("PrivateKey"), "the key stays in its own file");
+    }
+
+    #[test]
+    fn the_list_is_written_with_the_folders_above_it() {
+        let home = std::env::temp_dir().join(format!("grt-record-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let dir = home.join("a b/.config/grt");
+        let path = dir.join("software.list");
+        write_as(None, &dir, &path, "grt-read\n").unwrap();
+        write_as(None, &dir, &path, "grt-read\ngrt-grid\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "grt-read\ngrt-grid\n");
+        assert!(write_as(None, &path, &path.join("x"), "").is_err(), "a file where a folder should be");
+        std::fs::remove_dir_all(&home).ok();
     }
 
     #[test]

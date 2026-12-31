@@ -69,6 +69,14 @@ pub fn run(req: &Request) -> Result<bool, String> {
         None
     };
 
+    // The window refuses these on its own pages.
+    if password.is_empty() || password.contains('\n') {
+        return Err("the password file must hold one line, and not an empty one".into());
+    }
+    if passphrase.as_deref().is_some_and(str::is_empty) {
+        return Err("the passphrase file is empty".into());
+    }
+
     let layout = Layout {
         disk: req.disk.clone(),
         encrypt: req.encrypt,

@@ -89,7 +89,7 @@ brave_index() {
 }
 
 n=0
-while IFS='|' read -r name systems version url pin how; do
+while IFS='|' read -r name _ version url pin how; do
 	case "$name" in ''|\#*) continue ;; esac
 	file="$DEST/$(basename "$url")"
 

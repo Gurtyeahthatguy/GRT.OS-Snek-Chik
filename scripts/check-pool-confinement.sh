@@ -38,7 +38,7 @@ checked=0
 for deb in "$POOL"/grt-*-linux-x86_64.deb; do
 	[ -e "$deb" ] || { echo "E: no GRT release .deb in $POOL" >&2; exit 1; }
 	name="$(basename "$deb")"
-	pkg="${name%%-0*}"                     # grt-notes-0.1.1-linux-x86_64.deb -> grt-notes
+	pkg="${name%%-[0-9]*}"                   # grt-notes-0.1.1-linux-x86_64.deb -> grt-notes
 	checked=$((checked + 1))
 
 	# The last field of each line, with any leading ./ removed: dpkg-deb -c

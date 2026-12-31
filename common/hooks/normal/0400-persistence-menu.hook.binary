@@ -158,3 +158,27 @@ ${initrd_isolinux}
 ${append_line} ${PERSIST}
 EOF
 echo "I: added persistence entry to isolinux"
+
+# Every entry that starts this system carries the protections of the default
+# one. The fail-safe entry had none of them through the Full Beta, and nothing
+# said so: an entry nobody starts is an entry nobody reads.
+protections=$(printf '%s\n' "$linux_line" | tr -s ' \t' '\n\n' \
+	| grep -vE '^(linux|/live/.*|boot=live|components|quiet|findiso=.*)?$' || true)
+for needed in apparmor=1 init_on_alloc=1 live-config.username=grt; do
+	printf '%s\n' "$protections" | grep -qx "$needed" \
+		|| { echo "E: the default entry itself lacks $needed" >&2; exit 1; }
+done
+for cfg in "$grub_cfg" "$iso_cfg"; do
+	entries=$(grep -c 'boot=live' "$cfg" || true)
+	[ "$entries" -ge 3 ] || { echo "E: $cfg has $entries entries, expected at least 3" >&2; exit 1; }
+	wrong=$(grep 'boot=live' "$cfg" | while IFS= read -r line; do
+		for word in $protections; do
+			case " $line " in *" $word "*) ;; *) echo "without $word: $line" ;; esac
+		done
+		for word in memtest nosmp; do
+			case " $line " in *" $word "*) echo "with $word: $line" ;; esac
+		done
+	done)
+	[ -z "$wrong" ] || { echo "E: in $cfg, a boot entry" >&2; echo "$wrong" >&2; exit 1; }
+	echo "I: $cfg: all $entries entries carry the protections"
+done

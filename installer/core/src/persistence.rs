@@ -230,7 +230,7 @@ fn partition_at(disk: &str, start: u64) -> Option<String> {
         if !part.starts_with(name) {
             continue;
         }
-        let s = std::fs::read_to_string(e.path().join("start")).ok()?;
+        let Ok(s) = std::fs::read_to_string(e.path().join("start")) else { continue };
         if s.trim().parse::<u64>().ok() == Some(start) {
             return Some(format!("/dev/{part}"));
         }
@@ -310,6 +310,7 @@ pub fn create(stick: &Stick, passphrase: &str, mode: Mode, mut line: impl FnMut(
     // 3. The volume, by the script that has always made it. The passphrase
     //    goes in a file it reads twice, 0600 and in /run, removed whatever
     //    happens.
+    let _ = std::fs::remove_file(KEY_FILE);
     let key = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

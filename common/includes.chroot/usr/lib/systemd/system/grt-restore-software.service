@@ -6,6 +6,9 @@ After=local-fs.target live-config.service
 # timeout is for the pathological case, not the normal one.
 Before=display-manager.service
 ConditionPathExists=/home/grt/.config/grt/software.list
+# An installed system keeps its programs. There, an account named grt could
+# have packages installed as root at every boot by writing this file.
+ConditionKernelCommandLine=boot=live
 
 [Service]
 Type=oneshot

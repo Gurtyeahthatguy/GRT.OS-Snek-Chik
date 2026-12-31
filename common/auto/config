@@ -57,6 +57,13 @@ esac
 GRT_BOOTAPPEND_COMMON="slab_nomerge init_on_alloc=1 init_on_free=1 randomize_kstack_offset=1 vsyscall=none apparmor=1 security=apparmor live-config.username=grt live-config.user-fullname=GRT live-config.user-default-groups=audio,cdrom,dip,floppy,video,plugdev,netdev noeject"
 GRT_BOOTAPPEND="${GRT_BOOTAPPEND_COMMON} ${GRT_BOOTAPPEND_EXTRA:-}"
 
+# The fail-safe entry is for hardware that does not start, not for a system
+# without its protections. live-build's own default for it named none of the
+# parameters above, tested the whole memory at every start (memtest) and used
+# one processor core (nosmp). What stays is what helps a difficult machine: no
+# IO-APIC, a plain screen mode, and the kernel's messages, since quiet is absent.
+GRT_BOOTAPPEND_FAILSAFE="noapic nosplash vga=788 ${GRT_BOOTAPPEND}"
+
 lb config noauto \
 	--mode debian \
 	--distribution trixie \
@@ -85,6 +92,7 @@ lb config noauto \
 	--iso-publisher "GRT; https://github.com/Gurtyeahthatguy; -" \
 	--iso-volume "${GRT_NAME}" \
 	--bootappend-live "boot=live components quiet ${GRT_BOOTAPPEND}" \
+	--bootappend-live-failsafe "boot=live components ${GRT_BOOTAPPEND_FAILSAFE}" \
 	"${@}"
 
 # The binary mirrors are the sources.list the system keeps, live and installed.

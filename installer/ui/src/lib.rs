@@ -1560,7 +1560,10 @@ fn summary_page(w: &Wizard, setup: Rc<RefCell<Setup>>, stack: &gtk::Stack) -> gt
                             text.push_str(&format!("    {}\n", a.command()));
                         }
                     }
-                    Err(e) => text.push_str(&format!("    cannot be installed: {e}\n")),
+                    Err(e) => {
+                        text.push_str(&format!("    cannot be installed: {e}\n"));
+                        stop.get_or_insert(e.to_string());
+                    }
                 }
             }
 
@@ -1785,6 +1788,16 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
         }
     };
 
+    let chosen = s.entries(manifest, profile);
+    let programs = match grt_installer_core::plan::plan(&chosen) {
+        Ok(actions) => actions,
+        Err(e) => {
+            append_and_draw(log, &format!("refused: {e}"));
+            append_and_draw(log, "stopped here: nothing was changed");
+            return false;
+        }
+    };
+
     // The network first, and before the disk deliberately: the copy to the
     // new system is an rsync of /, so the resolver, the VPN and the rules set
     // now are what the installed system wakes up with. Set after it, they
@@ -1829,16 +1842,12 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
         }
     }
 
-    let chosen = s.entries(manifest, profile);
-    if !chosen.is_empty() {
+    let mut programs_ok = true;
+    if !programs.is_empty() {
         append_and_draw(log, "— programs —");
-        match grt_installer_core::plan::plan(&chosen) {
-            Ok(actions) => {
-                for outcome in grt_installer_core::execute::run(&actions, mode) {
-                    append_and_draw(log, &describe_software(&outcome));
-                }
-            }
-            Err(e) => append_and_draw(log, &format!("refused: {e}")),
+        for outcome in grt_installer_core::execute::run(&programs, mode) {
+            append_and_draw(log, &describe_software(&outcome));
+            programs_ok &= !matches!(outcome.status, grt_installer_core::execute::Status::Failed { .. });
         }
     }
 
@@ -1874,6 +1883,14 @@ fn perform(log: &gtk::TextView, s: &Setup, w: &Wizard, mode: Mode) -> bool {
                 }
             }
         }
+    }
+
+    // After the record, which lists the programs that did arrive, and before
+    // the disk: a failed program used to be followed by the whole installation
+    // and "finished".
+    if !programs_ok {
+        append_and_draw(log, "stopped here: nothing after this was run");
+        return false;
     }
 
     if s.nvidia {

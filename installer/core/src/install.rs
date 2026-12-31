@@ -115,7 +115,10 @@ pub fn step_once(step: &Step, layout: &Layout, creds: &Credentials, mode: Mode) 
             shell(&format!("chroot {MOUNT} /bin/sh -c {}", quote(command)), None)
         }
         Step::Write { path, body, mode: perm, .. } => {
-            write_file(path, &resolve(body, layout, mode), *perm)
+            match resolve(body, layout, mode) {
+                Ok(text) => write_file(path, &text, *perm),
+                Err(output) => Err(Failure { code: None, output }),
+            }
         }
     };
 
@@ -224,28 +227,33 @@ fn write_file(path: &str, body: &str, perm: u32) -> Result<(), Failure> {
 /// In a dry run nothing has been created, so there is nothing to ask: the
 /// placeholders become readable names and the summary says "the UUID of the
 /// root filesystem" instead of inventing one.
-pub fn resolve(body: &str, layout: &Layout, mode: Mode) -> String {
-    let lookup = |dev: Option<String>, name: &str| -> String {
-        match (mode, dev) {
-            (Mode::DryRun, _) | (_, None) => format!("<{name}>"),
-            (_, Some(d)) => uuid_of(&d).unwrap_or_else(|| format!("<{name}: blkid said nothing>")),
-        }
-    };
-    body.replace(
-        ROOT_UUID,
-        &lookup(Some(layout.root_device()), "root filesystem UUID"),
-    )
-    .replace(
-        ESP_UUID,
-        &lookup(Some(layout.esp_partition()), "ESP UUID"),
-    )
-    .replace(BOOT_UUID, &lookup(layout.boot_partition(), "boot UUID"))
-    .replace(
+///
+/// In a real run a UUID that cannot be read is an error: written into fstab as
+/// a note, it was an installation that reported success and did not boot.
+pub fn resolve(body: &str, layout: &Layout, mode: Mode) -> Result<String, String> {
+    let wanted = [
+        (ROOT_UUID, Some(layout.root_device()), "root filesystem UUID"),
+        (ESP_UUID, Some(layout.esp_partition()), "ESP UUID"),
+        (BOOT_UUID, layout.boot_partition(), "boot UUID"),
         // The LUKS header's own UUID, which is the partition's, not the
         // unlocked filesystem's: crypttab names the container.
-        LUKS_UUID,
-        &lookup(Some(layout.root_partition()), "LUKS UUID"),
-    )
+        (LUKS_UUID, Some(layout.root_partition()), "LUKS UUID"),
+    ];
+    let mut text = body.to_string();
+    for (placeholder, device, name) in wanted {
+        if !text.contains(placeholder) {
+            continue;
+        }
+        let value = match (mode, device) {
+            (Mode::DryRun, _) => format!("<{name}>"),
+            (_, None) => return Err(format!("{name}: this layout has no such partition")),
+            (_, Some(d)) => {
+                uuid_of(&d).ok_or_else(|| format!("{name}: blkid reports none for {d}"))?
+            }
+        };
+        text = text.replace(placeholder, &value);
+    }
+    Ok(text)
 }
 
 fn uuid_of(device: &str) -> Option<String> {
@@ -430,10 +438,31 @@ mod tests {
     fn a_dry_run_leaves_the_uuids_readable_instead_of_inventing_them() {
         let l = layout();
         let body = format!("UUID={ROOT_UUID} / ext4\nUUID={LUKS_UUID}\n");
-        let text = resolve(&body, &l, Mode::DryRun);
+        let text = resolve(&body, &l, Mode::DryRun).unwrap();
         assert!(text.contains("<root filesystem UUID>"), "{text}");
         assert!(text.contains("<LUKS UUID>"), "{text}");
         assert!(!text.contains("{{"), "no placeholder survives into the summary");
+    }
+
+    #[test]
+    fn a_uuid_that_cannot_be_read_fails_the_step_and_writes_no_file() {
+        let dir = std::env::temp_dir().join(format!("grt-install-u-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("fstab");
+        let mut l = layout();
+        l.disk = "/dev/grt-no-such-disk".into();
+        let steps = vec![Step::Write {
+            path: path.display().to_string(),
+            body: format!("UUID={ESP_UUID} /boot/efi vfat\n"),
+            mode: 0o644,
+            why: "a system with no readable UUID would not boot".into(),
+        }];
+        let pass = Secret::new("luks", "the disk header", "n/a", "x");
+        let pw = Secret::new("account", "/etc/shadow", "0640", "y");
+        let out = run(&steps, &l, &creds(&pass, &pw, true), Mode::Execute).unwrap();
+        assert!(matches!(out[0], Outcome::Failed { .. }), "{out:?}");
+        assert!(!path.exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

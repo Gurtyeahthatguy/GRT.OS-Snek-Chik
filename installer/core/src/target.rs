@@ -114,6 +114,38 @@ pub fn timezone_is_valid(name: &str) -> bool {
         })
 }
 
+/// Whether useradd will take this name.
+///
+/// Asked before the disk is touched: the name ends up in a shell line, and
+/// useradd refusing "Anna" used to be found out after the old system was gone.
+pub fn username_is_valid(name: &str) -> bool {
+    name.len() <= 32
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+/// Whether a host name is one a network will take.
+pub fn hostname_is_valid(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 63
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Whether an account or a group of this name exists already in the system
+/// about to be copied, the live account aside: that one is removed first.
+fn username_is_taken(name: &str, live_user: &str) -> bool {
+    name != live_user
+        && ["/etc/passwd", "/etc/group"]
+            .iter()
+            .any(|f| named_in(&std::fs::read_to_string(f).unwrap_or_default(), name))
+}
+
+fn named_in(database: &str, name: &str) -> bool {
+    database.lines().any(|l| l.split(':').next() == Some(name))
+}
+
 /// The time zones to offer: tzdata's own list of zones, one per region that
 /// has kept its own clock since 1970, sorted, with UTC first.
 pub fn timezones() -> Vec<String> {
@@ -295,6 +327,9 @@ impl std::error::Error for Error {}
 /// the hardening, the IOMMU and lockdown settings, apparmor — is exactly as
 /// wanted and is kept verbatim, because a hardened live system that installs an
 /// unhardened one is the kind of difference nobody notices for months.
+///
+/// `noapic`, from the fail-safe entry, is kept: a machine that needed it to
+/// start the live system needs it to start the installed one.
 pub fn installed_cmdline(live: &str) -> String {
     tokens(live)
         .into_iter()
@@ -312,6 +347,13 @@ pub fn installed_cmdline(live: &str) -> String {
                 // live-tools' "remove the medium and press ENTER" at shutdown:
                 // there is no live medium on an installed system.
                 || key == "noeject"
+                // The boot menu's check of the medium, and the parts of a
+                // fail-safe start that are for one start: a memory test and a
+                // single core would otherwise stay for good.
+                || matches!(
+                    key,
+                    "verify-checksums" | "memtest" | "nosmp" | "nodma" | "nomce" | "noapm" | "nosplash" | "vga"
+                )
                 || key.starts_with("live-config")
                 || key.starts_with("persistence")
                 // One-boot instructions, never configuration: systemd.run runs a
@@ -392,8 +434,21 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
     if layout.username.trim().is_empty() {
         return Err(Error::Incomplete("the system needs a user name"));
     }
+    if !username_is_valid(layout.username.trim()) {
+        return Err(Error::Incomplete(
+            "the user name must start with a lowercase letter and hold only lowercase letters, digits, - and _, 32 at most",
+        ));
+    }
+    if username_is_taken(layout.username.trim(), &live_username(&layout.live_cmdline)) {
+        return Err(Error::Incomplete("the user name is one the system uses for itself; choose another"));
+    }
     if layout.hostname.trim().is_empty() {
         return Err(Error::Incomplete("the system needs a host name"));
+    }
+    if !hostname_is_valid(layout.hostname.trim()) {
+        return Err(Error::Incomplete(
+            "the host name may hold only letters, digits and -, 63 at most, and neither start nor end with -",
+        ));
     }
     if !timezone_is_valid(layout.timezone()) {
         return Err(Error::Incomplete("the time zone is not a name from /usr/share/zoneinfo"));
@@ -528,9 +583,10 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
             "rsync -aHAXx --numeric-ids \
              --exclude=/proc/* --exclude=/sys/* --exclude=/dev/* --exclude=/run/* \
              --exclude=/tmp/* --exclude=/media/* --exclude=/mnt/* --exclude={MOUNT} \
-             / {MOUNT}/"
+             / {MOUNT}/ || {{ r=$?; [ $r -eq 24 ] || exit $r; }}"
         ),
-        "Copies the running system. -x keeps it on the overlay mounted at /, so \
+        "Copies the running system. Exit status 24 is accepted: it means a file \
+         was deleted while the copy ran, which on a running desktop is ordinary. -x keeps it on the overlay mounted at /, so \
          the squashfs and the medium underneath are not copied twice; -H -A -X \
          keep hard links, ACLs and extended attributes, and the last of those is \
          where AppArmor and capabilities live.",
@@ -550,7 +606,7 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
         format!(
             "for fs in /dev /proc /sys /run; do \
                mount --rbind \"$fs\" {MOUNT}\"$fs\" && \
-               mount --make-rslave {MOUNT}\"$fs\"; \
+               mount --make-rslave {MOUNT}\"$fs\" || exit 1; \
              done"
         ),
         "Binds the kernel filesystems into the new system for the steps that \
@@ -628,9 +684,13 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
          is written down in live-config.",
     ));
     s.push(Step::run(
-        format!("rm -f {MOUNT}/etc/sudoers.d/live"),
-        "And its rule: passwordless sudo for that account. Left behind, it would \
-         apply to anyone who later creates an account with the same name.",
+        format!(
+            "rm -f {MOUNT}/etc/sudoers.d/live \
+             {MOUNT}/usr/share/polkit-1/rules.d/sudo_on_live.rules"
+        ),
+        "And its two rules: passwordless sudo, and polkit's yes to every request \
+         without a password. Both name that account, and would apply to an \
+         installed one with the same name.",
     ));
     s.push(Step::Write {
         path: format!("{MOUNT}/etc/hosts"),
@@ -662,9 +722,14 @@ pub fn plan(layout: &Layout, target: &Disk) -> Result<Vec<Step>, Error> {
         stdin: Feed::UserPassword,
     });
     s.push(Step::run(
-        format!("rm -f {MOUNT}/etc/lightdm/lightdm.conf.d/*autologin*"),
+        format!(
+            "rm -f {MOUNT}/etc/lightdm/lightdm.conf.d/*autologin* && \
+             sed -i -E '/^[[:space:]]*autologin-user(-timeout)?[[:space:]]*=/d' {MOUNT}/etc/lightdm/lightdm.conf"
+        ),
         "The live system logs in by itself, which is right for a system with no \
-         password and wrong for one with an account. An installed system asks.",
+         password and wrong for one with an account. An installed system asks. \
+         Two places: the image's own file, and lightdm.conf, where live-config \
+         writes the live account's name at every boot.",
     ));
 
     // ---- make it bootable --------------------------------------------------
@@ -877,6 +942,31 @@ mod tests {
     }
 
     #[test]
+    fn a_name_useradd_would_refuse_is_refused_before_the_disk_is_touched() {
+        for bad in ["Anna", "anna rossi", "1anna", "-anna", "anna;reboot", "$(id)", "anna:x", "àda", "root", "daemon"] {
+            let mut l = chik();
+            l.username = bad.into();
+            assert!(plan(&l, &blank_disk()).is_err(), "{bad}");
+        }
+        // "grt" is the live account's own name, which is removed first.
+        for good in ["grt", "anna", "anna-2", "a_b"] {
+            let mut l = chik();
+            l.username = good.into();
+            assert!(plan(&l, &blank_disk()).is_ok(), "{good}");
+        }
+    }
+
+    #[test]
+    fn a_host_name_no_network_would_take_is_refused() {
+        for bad in ["my laptop", "-grt", "grt-", "a.b", "grt;id"] {
+            let mut l = chik();
+            l.hostname = bad.into();
+            assert!(plan(&l, &blank_disk()).is_err(), "{bad}");
+        }
+        assert!(hostname_is_valid("grt-2"));
+    }
+
+    #[test]
     fn a_refused_disk_cannot_be_planned_for() {
         let mut d = blank_disk();
         d.carries_live_system = true;
@@ -963,6 +1053,14 @@ mod tests {
         ] {
             assert!(line.contains(kept), "{kept} must survive: {line}");
         }
+    }
+
+    #[test]
+    fn a_fail_safe_or_checking_start_leaves_nothing_behind_but_what_the_machine_needs() {
+        let old = "boot=live components memtest noapic noapm nodma nomce nosmp nosplash vga=788";
+        assert_eq!(installed_cmdline(old), "noapic");
+        assert_eq!(installed_cmdline("boot=live components noapic nosplash vga=788 apparmor=1"), "noapic apparmor=1");
+        assert_eq!(installed_cmdline("boot=live components apparmor=1 verify-checksums"), "apparmor=1");
     }
 
     #[test]
@@ -1114,6 +1212,8 @@ mod tests {
         let text = render(&steps);
         assert!(text.contains("userdel --remove grt"), "{text}");
         assert!(text.contains("rm -f /target/etc/sudoers.d/live"), "{text}");
+        assert!(text.contains("/target/usr/share/polkit-1/rules.d/sudo_on_live.rules"), "{text}");
+        assert!(text.contains("/target/etc/lightdm/lightdm.conf"), "live-config writes the autologin there too");
         let del = steps.iter().position(|s| s.line().contains("userdel")).unwrap();
         let add = steps.iter().position(|s| s.line().contains("useradd")).unwrap();
         assert!(del < add, "a real account named like the live one would be deleted again");

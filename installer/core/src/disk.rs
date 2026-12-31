@@ -168,14 +168,8 @@ pub fn parse(json: &str) -> Result<Vec<Disk>, serde_yaml::Error> {
         .map(|n| {
             let mut mounted = Vec::new();
             let mut partitions = Vec::new();
-            let mut live = is_live(&n);
+            let live = collect_mounts(&n, &mut mounted);
             for c in &n.children {
-                if let Some(mp) = non_empty(&c.mountpoint) {
-                    mounted.push((c.path.clone(), mp.clone()));
-                }
-                if is_live(c) {
-                    live = true;
-                }
                 if c.kind == "part" {
                     partitions.push(Partition {
                         path: c.path.clone(),
@@ -183,17 +177,6 @@ pub fn parse(json: &str) -> Result<Vec<Disk>, serde_yaml::Error> {
                         fstype: non_empty(&c.fstype),
                         part_type: non_empty(&c.parttypename),
                     });
-                }
-                // A LUKS container or an LVM volume appears as a child of the
-                // partition, and its mountpoint is the one that matters: the
-                // partition itself is never mounted.
-                for g in &c.children {
-                    if let Some(mp) = non_empty(&g.mountpoint) {
-                        mounted.push((g.path.clone(), mp.clone()));
-                    }
-                    if is_live(g) {
-                        live = true;
-                    }
                 }
             }
             Disk {
@@ -212,6 +195,27 @@ pub fn parse(json: &str) -> Result<Vec<Disk>, serde_yaml::Error> {
 
 fn non_empty(v: &Option<String>) -> Option<String> {
     v.as_ref().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Everything mounted on this node and under it, at any depth, and whether any
+/// of it belongs to the live system.
+///
+/// A LUKS container is a child of its partition, and an LVM volume inside it a
+/// child of the container: Debian's own encrypted layout mounts four levels
+/// down, and looking two levels down offered that disk as free. The disk
+/// itself counts too, since a filesystem can sit on it with no partition.
+fn collect_mounts(n: &Node, mounted: &mut Vec<(String, String)>) -> bool {
+    if let Some(mp) = non_empty(&n.mountpoint) {
+        let entry = (n.path.clone(), mp);
+        if !mounted.contains(&entry) {
+            mounted.push(entry);
+        }
+    }
+    let mut live = is_live(n);
+    for c in &n.children {
+        live |= collect_mounts(c, mounted);
+    }
+    live
 }
 
 fn is_live(n: &Node) -> bool {
@@ -325,6 +329,33 @@ mod tests {
         assert_eq!(disks.len(), 1, "the loop device is the running squashfs, not a disk");
         assert_eq!(disks[0].path, "/dev/nvme0n1");
         assert_eq!(disks[0].partitions.len(), 2);
+    }
+
+    #[test]
+    fn a_volume_inside_an_encrypted_container_makes_the_disk_in_use() {
+        let json = r#"{"blockdevices": [
+          {"path":"/dev/sda","size":256060514304,"type":"disk","children":[
+            {"path":"/dev/sda3","size":255000000000,"type":"part","fstype":"crypto_LUKS","children":[
+              {"path":"/dev/mapper/sda3_crypt","size":254000000000,"type":"crypt","fstype":"LVM2_member","children":[
+                {"path":"/dev/mapper/vg-home","size":200000000000,"type":"lvm","mountpoint":"/media/home","fstype":"ext4"}
+              ]}]}]}]}"#;
+        let disks = parse(json).unwrap();
+        assert_eq!(disks[0].partitions.len(), 1);
+        assert_eq!(
+            refusals(&disks[0]),
+            vec![Refusal::InUse { path: "/dev/mapper/vg-home".into(), at: "/media/home".into() }]
+        );
+    }
+
+    #[test]
+    fn a_filesystem_on_the_whole_disk_makes_it_in_use() {
+        let json = r#"{"blockdevices": [
+          {"path":"/dev/sdc","size":256060514304,"type":"disk","mountpoint":"/media/data","fstype":"ext4"}]}"#;
+        let disks = parse(json).unwrap();
+        assert_eq!(
+            refusals(&disks[0]),
+            vec![Refusal::InUse { path: "/dev/sdc".into(), at: "/media/data".into() }]
+        );
     }
 
     #[test]

@@ -189,6 +189,16 @@ pub fn describe(p: &Plan) -> Vec<String> {
 /// commands written with `|| true` are allowed to fail, and say so in the
 /// command itself.
 pub fn apply(p: &Plan) -> Vec<(String, Result<(), String>)> {
+    let out = apply_in_order(p);
+    // The copy of the VPN file holds its private key. The last command removes
+    // it, and a failure before that one would leave it behind.
+    if out.iter().any(|(_, r)| r.is_err()) {
+        let _ = std::fs::remove_file(vpn::STAGING);
+    }
+    out
+}
+
+fn apply_in_order(p: &Plan) -> Vec<(String, Result<(), String>)> {
     let mut out = Vec::new();
     for c in &p.changes {
         let r = match c {

@@ -54,7 +54,7 @@ GUEST = r"""
 S=/dev/ttyS0
 systemctl start live-config.service >/dev/null 2>&1
 for i in $(seq 1 40); do id grt >/dev/null 2>&1 && break; sleep 3; done
-echo "GRT-LIVE-USER-BEFORE=$(id grt >/dev/null 2>&1 && echo present || echo absent) sudoers=$(test -e /etc/sudoers.d/live && echo present || echo absent)" >$S
+echo "GRT-LIVE-USER-BEFORE=$(id grt >/dev/null 2>&1 && echo present || echo absent) sudoers=$(test -e /etc/sudoers.d/live && echo present || echo absent) polkit=$(test -e /usr/share/polkit-1/rules.d/sudo_on_live.rules && echo present || echo absent) autologin=$(grep -q '^autologin-user=grt' /etc/lightdm/lightdm.conf && echo present || echo absent)" >$S
 mkdir -p /tmp/p && tar -C /tmp/p -xf /dev/vda
 I=/usr/bin/grt-software
 [ -x /tmp/p/installer ] && I=/tmp/p/installer && echo GRT-USING-INJECTED-INSTALLER >$S
@@ -272,11 +272,13 @@ def main():
     text1 = ser1.read_text(errors="replace") if ser1.exists() else ""
     (out / f"install-{name}.log").write_text(text1)
 
-    before = re.search(r"GRT-LIVE-USER-BEFORE=(\S+) sudoers=(\S+)", text1)
+    before = re.search(r"GRT-LIVE-USER-BEFORE=(\S+) sudoers=(\S+) polkit=(\S+) autologin=(\S+)", text1)
     print(f"   live account before installing: {before.group(1) if before else '?'}, "
-          f"its passwordless sudo rule: {before.group(2) if before else '?'}"
-          "  (both must be present, or the check after the install proves nothing)")
-    if not before or before.group(1) != "present" or before.group(2) != "present":
+          f"its passwordless sudo rule: {before.group(2) if before else '?'}, "
+          f"polkit rule: {before.group(3) if before else '?'}, "
+          f"autologin: {before.group(4) if before else '?'}"
+          "  (all must be present, or the check after the install proves nothing)")
+    if not before or any(g != "present" for g in before.groups()):
         ok = False
     esp = [l[len("GRT-ESP "):] for l in text1.splitlines() if l.startswith("GRT-ESP ")]
     if esp:
@@ -363,6 +365,8 @@ def main():
                  "echo GRT-ROOT=$(findmnt -no SOURCE /); "
                  "echo GRT-LIVEUSER=$(getent passwd grt >/dev/null && echo present || echo absent); "
                  "echo GRT-LIVESUDO=$(test -e /etc/sudoers.d/live && echo present || echo absent); "
+                 "echo GRT-LIVEPOLKIT=$(test -e /usr/share/polkit-1/rules.d/sudo_on_live.rules && echo present || echo absent); "
+                 "echo GRT-AUTOLOGIN=$(grep -rqsE '^ *autologin-user *= *[^ ]' /etc/lightdm && echo present || echo absent); "
                  "echo GRT-HOST=$(hostname); "
                  "echo GRT-ZONE=$(readlink /etc/localtime | sed 's|.*/zoneinfo/||') $(cat /etc/timezone) $(date +%Z); "
                  "echo GRT-SUDO=$(sudo -n true 2>/dev/null && echo nopasswd || echo asks); "
@@ -390,6 +394,8 @@ def main():
             check("root is on the encrypted container", "grt-root" in field("GRT-ROOT"), field("GRT-ROOT"))
         check("the live account did not come along", field("GRT-LIVEUSER") == "absent", field("GRT-LIVEUSER"))
         check("nor its passwordless sudo rule", field("GRT-LIVESUDO") == "absent", field("GRT-LIVESUDO"))
+        check("nor its polkit rule", field("GRT-LIVEPOLKIT") == "absent", field("GRT-LIVEPOLKIT"))
+        check("nor its autologin", field("GRT-AUTOLOGIN") == "absent", field("GRT-AUTOLOGIN"))
         check("the new account's sudo asks for a password", field("GRT-SUDO") == "asks", field("GRT-SUDO"))
         check("the host name is the one asked for", field("GRT-HOST") == HOST, field("GRT-HOST"))
         zone = field("GRT-ZONE").split()

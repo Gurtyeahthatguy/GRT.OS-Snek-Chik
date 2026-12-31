@@ -81,7 +81,7 @@ fi
 # device — luck, not a check.
 PTYPE=$(lsblk -dno PARTTYPENAME "$DEV" 2>/dev/null || echo "")
 case "$PTYPE" in
-	*EFI*|*"EFI System"*)
+	*EFI*)
 		echo "$DEV is an EFI system partition. Formatting it would stop this" >&2
 		echo "medium booting. Choose a different partition." >&2
 		exit 1
@@ -130,6 +130,17 @@ else
 	cryptsetup open "$DEV" grt-persistence-setup
 fi
 
+# From here a failure must not leave the container open on the stick.
+MNT=""
+cleanup() {
+	if [ -n "$MNT" ]; then
+		umount "$MNT" 2>/dev/null || true
+		rmdir "$MNT" 2>/dev/null || true
+	fi
+	cryptsetup close grt-persistence-setup 2>/dev/null || true
+}
+trap cleanup EXIT
+
 mkfs.ext4 -q -L "$LABEL" /dev/mapper/grt-persistence-setup
 
 MNT=$(mktemp -d)
@@ -153,7 +164,9 @@ EOF
 
 umount "$MNT"
 rmdir "$MNT"
+MNT=""
 cryptsetup close grt-persistence-setup
+trap - EXIT
 
 cat <<EOF
 

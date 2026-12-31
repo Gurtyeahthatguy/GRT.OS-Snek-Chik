@@ -28,6 +28,8 @@ use std::process::{Command, Stdio};
 /// DKMS's own signing key on Debian: made at the first module it builds, used
 /// for every module after, kernel upgrades included.
 pub const MOK_PUB: &str = "/var/lib/dkms/mok.pub";
+/// Where DKMS keeps the modules it builds, a folder for each.
+pub const DKMS_DIR: &str = "/var/lib/dkms";
 /// The one-time password's hash, for mokutil. Never the password itself.
 const HASH_FILE: &str = "/run/grt-mok.hash";
 const SECURE_BOOT_VAR: &str = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
@@ -51,6 +53,13 @@ owner @{PROC}/@{pid}/comm r,
 /usr/lib/x86_64-linux-gnu/nvidia/{,**} mr,
 /usr/share/nvidia/{,**} r,
 ";
+
+/// Whether DKMS holds the driver's module: nvidia-current, or a legacy branch.
+pub fn installed(dkms: &Path) -> bool {
+    std::fs::read_dir(dkms)
+        .map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("nvidia")))
+        .unwrap_or(false)
+}
 
 /// An NVIDIA display controller, as the PCI bus lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -42,10 +42,14 @@ pub enum Status {
 /// exit code 0, so neither its output nor its exit status can be relied on.
 fn profile_enforcing(profile: &str) -> Option<bool> {
     let text = std::fs::read_to_string("/sys/kernel/security/apparmor/profiles").ok()?;
-    Some(
-        text.lines()
-            .any(|l| l.starts_with(profile) && l.contains("(enforce)")),
-    )
+    Some(enforcing_in(&text, profile))
+}
+
+/// The whole name, not its beginning: a child profile such as
+/// "grt-bible//bwrap (enforce)" says nothing about "grt-bible" itself.
+fn enforcing_in(list: &str, profile: &str) -> bool {
+    let line = format!("{profile} (enforce)");
+    list.lines().any(|l| l.trim() == line)
 }
 
 /// The GRT packages ship /etc/apparmor.d/usr.bin.<name>. If one is installed
@@ -155,6 +159,14 @@ mod tests {
         let out = run(&actions, Mode::DryRun);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].status, Status::Planned);
+    }
+
+    #[test]
+    fn only_the_programs_own_profile_counts_as_its_confinement() {
+        let list = "grt-bible (complain)\ngrt-bible//bwrap (enforce)\ngrt-read (enforce)\n";
+        assert!(!enforcing_in(list, "grt-bible"));
+        assert!(enforcing_in(list, "grt-read"));
+        assert!(!enforcing_in(list, "grt-rea"));
     }
 
     #[test]

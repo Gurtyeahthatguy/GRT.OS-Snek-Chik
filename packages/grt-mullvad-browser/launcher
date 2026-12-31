@@ -7,6 +7,15 @@
 # updated. The copy on the medium is the one the build verified.
 set -eu
 
+# Said where the person is looking, as grt-tor-browser does: started from the
+# menu, stderr goes nowhere, and a live session out of memory failed in silence.
+fail() {
+	echo "grt-mullvad-browser: $*" >&2
+	command -v notify-send >/dev/null 2>&1 \
+		&& notify-send --app-name="Mullvad Browser" --icon=dialog-error "Mullvad Browser cannot start" "$*" || true
+	exit 1
+}
+
 share=/usr/share/grt-mullvad-browser
 data="${XDG_DATA_HOME:-$HOME/.local/share}/grt/mullvad-browser"
 start="$data/mullvad-browser/Browser/start-mullvad-browser"
@@ -15,11 +24,13 @@ if [ ! -x "$start" ]; then
 	set -- "$share"/mullvad-browser-linux-x86_64-*.tar.xz "$@"
 	tarball="$1"
 	shift
-	[ -r "$tarball" ] || { echo "grt-mullvad-browser: no tarball in $share" >&2; exit 1; }
+	[ -r "$tarball" ] || fail "no tarball in $share"
 	mkdir -p "$data"
+	free_mb=$(df -Pm "$data" | awk 'NR == 2 { print $4 }')
+	[ "${free_mb:-0}" -ge 600 ] || fail "it needs about 600 MB free to unpack the first time, and $data has ${free_mb} MB. On a live system, memory is the disk: close programs, or install fewer of them."
 	tmp="$(mktemp -d "$data/.unpack.XXXXXX")"
 	trap 'rm -rf "$tmp"' EXIT
-	tar -C "$tmp" -xJf "$tarball"
+	tar -C "$tmp" -xJf "$tarball" || fail "unpacking it into $data failed, most likely for lack of space."
 	mv "$tmp/mullvad-browser" "$data/mullvad-browser"
 	rmdir "$tmp"
 	trap - EXIT
