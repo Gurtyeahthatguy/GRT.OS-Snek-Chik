@@ -168,7 +168,7 @@ office:
     package: grt-tables-*-linux-x86_64.deb
 
 # Choosing any office module pulls WebKitGTK from the pool: 19 packages the first
-# time, 26 for all eight, about 167 MB installed. The installer says so on the
+# time, 26 for all eight, about 215 MB installed. The installer says so on the
 # page, because it is a browser engine with a JIT going onto a system that
 # forbids that everywhere else — and because someone who installs nothing never
 # has it.
@@ -180,7 +180,7 @@ reading:
     name: GRT Bible
     note: >-
       Bible reader, 73-book Catholic canon, public domain texts. Offline:
-      reading, search, notes and highlights need no network. About 74 MB.
+      reading, search, notes and highlights need no network. About 77 MB.
     state: available
     package: grt-bible-*-linux-x86_64.deb
 

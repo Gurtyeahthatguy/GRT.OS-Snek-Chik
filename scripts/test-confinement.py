@@ -119,6 +119,7 @@ apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/grt-local.list -o
 A="@APPS@"
 apt-get install --no-install-recommends -y $A >/dev/null 2>&1
 echo "GRT-INSTALL-RC=$?" >$S
+if tar -tf /dev/vda | grep -q '^packages/'; then tar -C /tmp -xf /dev/vda packages && dpkg -i /tmp/packages/*.deb >/tmp/dpkg.log 2>&1; r=$?; echo "GRT-PACKAGES-RC=$r" >$S; [ $r = 0 ] || tail -5 /tmp/dpkg.log | sed 's/^/GRT-PACKAGES-ERR /' >$S; fi
 if tar -tf /dev/vda | grep -q '^profiles/'; then tar -C /tmp -xf /dev/vda profiles && cp /tmp/profiles/usr.bin.grt-* /etc/apparmor.d/ && for f in /etc/apparmor.d/usr.bin.grt-*; do apparmor_parser -r -W $f; done && echo GRT-INJECTED >$S; fi
 grep '^grt-' /sys/kernel/security/apparmor/profiles | sed 's/^/GRT-AA /' >$S
 echo "GRT-AUDIT-VISIBLE $(dmesg | grep -c 'apparmor=')" >$S
@@ -174,8 +175,15 @@ def main():
         i = args.index("--profiles")
         profiles = Path(args[i + 1]).resolve()
         del args[i:i + 2]
+    # --packages DIR installs DIR's .deb files over the medium's own, so that
+    # programs not released yet are tested on both systems first.
+    packages = None
+    if "--packages" in args:
+        i = args.index("--packages")
+        packages = Path(args[i + 1]).resolve()
+        del args[i:i + 2]
     if not args:
-        raise SystemExit("usage: test-confinement.py [--profiles DIR] <iso>")
+        raise SystemExit("usage: test-confinement.py [--profiles DIR] [--packages DIR] <iso>")
     iso = Path(args[0]).resolve()
     root = Path(__file__).resolve().parent.parent
     out = root / "out" / "test"
@@ -214,6 +222,15 @@ def main():
             (payload / "profiles" / f).write_bytes((profiles / f).read_bytes())
         members.append("profiles")
         print(f"   injecting {len(files)} replacement profile(s) from {profiles}")
+    if packages:
+        debs = sorted(packages.glob("*.deb"))
+        if not debs:
+            raise SystemExit(f"no .deb packages in {packages}")
+        (payload / "packages").mkdir()
+        for deb in debs:
+            shutil.copy(deb, payload / "packages" / deb.name.replace(" ", "-"))
+        members.append("packages")
+        print(f"   installing {len(debs)} package(s) from {packages} over the medium's")
     tar = work / "payload.tar"
     subprocess.run(["tar", "-C", str(payload), "-cf", str(tar), *members], check=True)
     extra = ["-drive", f"file={tar},format=raw,if=virtio,readonly=on"]
@@ -286,6 +303,13 @@ def main():
         injected = "GRT-INJECTED" in text
         print(f"   replacement profiles loaded in the guest: {'yes' if injected else 'NO'}")
         ok &= injected
+
+    if packages:
+        placed = re.search(r"GRT-PACKAGES-RC=0\b", text)
+        print(f"   packages installed over the medium's: {'yes' if placed else 'NO'}")
+        for line in re.findall(r"GRT-PACKAGES-ERR (.*)", text):
+            print(f"      {line[:160]}")
+        ok &= bool(placed)
 
     rc = re.search(r"GRT-INSTALL-RC=(\d+)", text)
     print(f"   install of all ten from the pool: {'ok' if rc and rc.group(1) == '0' else 'FAILED'}")

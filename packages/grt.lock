@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# The GRT programs on the medium, pinned.
+#
+# One line each:   repository|version|commit|file|sha256
+#
+# The sha256 is what the build trusts: build.sh and scripts/fetch-grt-packages.sh
+# refuse a file whose bytes differ, and a package that is not listed here.
+# The commit is for the reader: it holds the source the package was built from.
+# The release's tag may be a later one that changes only documents or workflows.
+GRT.Bible|v1.0.0|1179ad28a042cf2c82c04fbb74b1d5b3113aa467|grt-bible-1.0.0-linux-x86_64.deb|1163c1cc13bbc7a6a1068b16bed7467c7c74a692369fcf22244bd9695df7441c
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-dates-1.0.0-linux-x86_64.deb|8ec334ea1a9b65c8f5067d92e8f8a1080f956181b87dbeb07031726437dd852f
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-graphs-1.0.0-linux-x86_64.deb|e86dec454864c9faa2b034d0ae5b2b031d1b8c9cf1d9d0e2230ad3abe7e9fb78
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-grid-1.0.0-linux-x86_64.deb|6505f114fa4b28a1fda3127bbc933310ad19efa08dc39bddd463f33f3c93c8d1
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-notes-1.0.0-linux-x86_64.deb|eb18293e9c3be73ec7cd53a53bc7d85c6a315d4ae045eb52b3c2e3894962a482
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-paper-1.0.0-linux-x86_64.deb|7ca2f0750d49661ca7f5a1a4eb79918a18d86c141e00ca074b7bf363a8c03a71
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-read-1.0.0-linux-x86_64.deb|df55fe19367f8f9c6d517e7967cc8fd08c2f762f035fa769538a5331941391a1
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-slides-1.0.0-linux-x86_64.deb|43eabf2950d31ff153fa70c9c30eb1d387054bb04618b79a85f7b0dacd8e04f7
+GRT.Office|v1.0.0|7fc6c1b60b464bf76b26b8192a0fa4c76859c6fe|grt-tables-1.0.0-linux-x86_64.deb|3629e819eee86f234d68c538731c2604edfcd836522e559e8f8e00786915f75e
+GRT.Sentry|v1.0.0|13aa5305ca96a952c52922ce668e64575e3cf525|grt-sentry-1.0.0-linux-x86_64.deb|583dd05b2ac8cf8ea9b0474982253e975d0865351ffe991dc9e4dd1190e6b54b

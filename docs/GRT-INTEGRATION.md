@@ -3,7 +3,8 @@
 The suite ships as Debian packages in a flat apt repository on the medium itself. No custom
 repository to host, no signing infrastructure, and nothing installed until someone asks for it.
 
-Ten programs, all at 0.5.0, all published as releases of their own repositories:
+Ten programs, all at 1.0.0, each from the release of its own repository and pinned in
+`packages/grt.lock` by version, commit and sha256:
 
 | Module | Purpose | State | Snek | Chik |
 |---|---|---|---|---|
@@ -24,9 +25,10 @@ and cannot be selected; the state lives in `installer/manifests/software.yaml`, 
 fails the build if the manifest claims a package the ISO does not carry.
 
 Packaging: the suite is Tauri and its bundler already emits `.deb`, published on the
-GRT.Office release. `scripts/fetch-grt-packages.sh` downloads them and **refuses to continue if
-a checksum does not match the release's SHA256SUMS** — these go inside an image that claims to
-be verifiable, so taking them on trust would break that claim at the first step.
+GRT.Office release. `scripts/fetch-grt-packages.sh` downloads them, or copies them from a folder
+given with `--from`, and **refuses a file that is not the one pinned in `packages/grt.lock`**; the
+build checks again, and refuses a package the lock does not name. These go inside an image that
+claims to be verifiable, so taking them on trust would break that claim at the first step.
 
 They are **not** put in `config/packages.chroot/`, which would install them. They are staged as
 files and turned into a flat apt repository on the medium at `/usr/share/grt/pool`, together
@@ -84,7 +86,10 @@ them were would be worth less than one that says none of this group is.
 Whether the programs work under those profiles is a separate question, and it is answered by
 `scripts/test-confinement.py`: it installs all ten in a booted image, launches each, and asks the
 kernel for the running process's label. In 0.1.2, and again in 0.5.0 on beta 5, all ten run as
-`<name> (enforce)` with nothing denied. In 0.1.1 — the first release whose packages loaded their profiles at all — none of them
+`<name> (enforce)` with nothing denied. `--packages DIR` installs newer packages over the medium's
+first, and `--profiles DIR` loads their profiles. The image keeps its own copy only of a profile
+that still lacks something it needs here (in 1.0.0, GRT Bible's, for the file dialog); an update of
+that program leaves its new profile aside until the image is built again. In 0.1.1, the first release whose packages loaded their profiles at all, none of them
 started.
 
 **Metadata.** GRT Read rebuilds the files it saves and clears their metadata. There is no

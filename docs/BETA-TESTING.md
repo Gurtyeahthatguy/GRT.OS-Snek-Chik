@@ -76,9 +76,8 @@ tests had missed. The ones in the system are fixed:
   room to unpack, and the installer wraps its long lines, names the machine `grt` by default and
   boots the installed system quietly with a readable passphrase prompt.
 
-Two problems are in the GRT programs themselves and wait for their next release: OCR in GRT Read
-does not work (P-33), and the programs are not drawn in yellow and black (K-09). Both are in
-"Known gaps" below. Printing is not available, by design (P-35 is gone).
+One problem is in the GRT programs themselves: they are not drawn in yellow and black (K-09). It is
+in "Known gaps" below. Printing is not available, by design (P-35 is gone).
 
 **What changed in beta 6: persistence from the installer, and a session that remembers.**
 This is the candidate for 0.1.0: unless you find something blocking, 0.1.0 will be this system,
@@ -264,7 +263,7 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-17 | **GRT Grid**: spreadsheet with formulas, save, reopen | Works |
 | P-18 | **GRT Tables**: create a table, add rows, reopen | Works |
 | P-19 | **GRT Bible**: read, search, add a note and a highlight | Works with no network |
-| P-20 | Any GRT program started from the menu: File → Open / Save as… | The file dialog opens on Documents, fits on the screen with its buttons visible, and saving there works. Downloads works too. The home folder itself, Desktop and other folders are refused, by design: the program says "Save failed" (GRT Graphs does not yet, see Known gaps) |
+| P-20 | Any GRT program started from the menu: File → Open / Save as… | The file dialog opens on Documents, fits on the screen with its buttons visible, and saving there works. Downloads works too. The home folder itself, Desktop and other folders are refused, by design: the program says "Save failed" |
 | P-21 | **GRT Sentry**: scan a folder | Scans; the process/socket monitor shows data |
 | P-22 | Sentry with VirusTotal enabled in the installer and an API key | Hash lookups work; `/etc/nftables.d/50-sentry-vt-output.nft` exists; the key is **not** in `/etc/grt-os/install.yaml` |
 | P-23 | **ClamAV**: after install, connect to the internet and wait a few minutes | `ls /var/lib/clamav` shows `main.cvd` and `daily.cvd` |
@@ -274,10 +273,10 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-27 | **Metadata Cleaner**: clean a phone photo with GPS | The cleaned copy has no location (check with any EXIF viewer) |
 | P-28 | (Snek) **Flatseal** from the installer (needs network) | Installs and opens (Flathub is preconfigured) |
 | P-29 | Uncheck nothing / install a second batch later | Earlier programs stay installed |
-| P-30 | The GRT programs' version: Help → About in the office programs, Settings in Sentry and in Bible | Says 0.5.0 |
+| P-30 | The GRT programs' version: Help → About in the office programs, Settings in Sentry and in Bible | Says 1.0.0 |
 | P-31 | **GRT Paper**: open a `.docx` and an old `.doc` someone sent you, save as `.odt` | Opens and saves; tell us what looks different from Word or LibreOffice |
 | P-32 | **GRT Grid**: open an `.xlsx` with formulas and charts | Values match Excel/LibreOffice |
-| P-33 | **GRT Read**: OCR a scanned page | **Known not to work in this image** ("Recognise text failed"); fixed in the programs' next release. Tell us only if it works |
+| P-33 | **GRT Read**: OCR a scanned page | The words can then be searched and copied. It failed in every image before 0.1.0 |
 | P-34 | **GRT Notes** or **Dates**: encrypted backup onto a USB stick (click the stick in the file manager first, so it is opened) | The backup is written to the stick. This permission is new and has never been tried on a real machine |
 | P-36 | `sudo journalctl -k \| grep -c DENIED` after using the GRT programs for a while, Open and Save dialogs included | `0`. Anything else: send us the lines |
 
@@ -380,12 +379,7 @@ Needs a USB stick at least 1 GB bigger than the image: the volume goes in the fr
 
 - GRT Settings shows permissions and changes only the microphone; network settings are changed by
   reopening the installer.
-- OCR in GRT Read fails ("Recognise text failed: NetworkError"). Fixed in the GRT programs'
-  next release.
 - The GRT programs are drawn in their own palettes, not yet in yellow and black.
-- GRT Graphs says nothing when a save is refused (a folder other than Documents or Downloads):
-  the drawing stays unsaved without a message. The other GRT programs say "Save failed". Fixed
-  in the GRT programs' next release.
 - No printing, by design: the print service is removed from both systems.
 - The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.

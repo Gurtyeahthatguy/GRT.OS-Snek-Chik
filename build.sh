@@ -130,6 +130,10 @@ fi
 # chroot hook turns these into a local apt repository the installer uses later.
 VENDOR="$ROOT/vendor/grt"
 if [ -d "$VENDOR" ] && [ -n "$(find "$VENDOR" -maxdepth 1 -name '*.deb' -print -quit)" ]; then
+	"$ROOT/scripts/fetch-grt-packages.sh" --check || {
+		echo "vendor/grt is not what packages/grt.lock pins; run ./scripts/fetch-grt-packages.sh" >&2
+		exit 1
+	}
 	mkdir -p "$BUILD/config/includes.chroot/usr/share/grt/pool"
 	cp "$VENDOR"/*.deb "$BUILD/config/includes.chroot/usr/share/grt/pool/"
 	echo "staged $(find "$VENDOR" -maxdepth 1 -name '*.deb' | wc -l) GRT package(s) from vendor/grt"
@@ -145,7 +149,7 @@ No GRT packages in vendor/grt.
 
     ./scripts/fetch-grt-packages.sh
 
-downloads them from the release and verifies them against its SHA256SUMS.
+downloads them from their releases and checks each against packages/grt.lock.
 Set GRT_SKIP_SUITE=1 to build an image without the suite.
 EOF
 	exit 1

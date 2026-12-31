@@ -209,9 +209,18 @@ say "GRT-LIST $(tr '\n' ' ' </home/grt/.config/grt/software.list 2>/dev/null) ow
 sleep 20
 say "GRT-FAILED-UNITS $(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ')."
 
+# An address GRT Sentry blocks stays blocked when the firewall is loaded again,
+# by the installer's DNS step below and by a reload. 192.0.2.0/24 is nobody's.
+blocked() { for i in 1 2 3 4 5; do nft list table inet grtsentry 2>/dev/null | grep -q 192.0.2.66 && { echo yes; return; }; sleep 1; done; echo no; }
+grt-sentry --firewall +192.0.2.66 >/tmp/block.log 2>&1
+say "GRT-BLOCK-SET $(blocked) $(tail -1 /tmp/block.log)"
+
 # ---------------- dns: the switch -------------------------------------------
 grt-software --dns quad9 --execute >/tmp/dns.log 2>&1
 say "GRT-DNS-SET-RC=$?"
+say "GRT-BLOCK-DNS $(blocked)"
+systemctl reload nftables; sleep 1
+say "GRT-BLOCK-RELOAD $(blocked)"
 sleep 2
 mark 2
 ok=0; for n in deb.debian.org www.torproject.org mullvad.net database.clamav.net; do getent hosts $n >/dev/null && ok=$((ok+1)); done
@@ -534,6 +543,11 @@ def main():
     failed_units = (field("GRT-FAILED-UNITS") or "?").rstrip(".").strip()
     check(failed_units == "", "no service failed after installing them, offline",
           failed_units or "none")
+
+    # ---- GRT Sentry's blocks
+    check((field("GRT-BLOCK-SET") or "").startswith("yes"), "GRT Sentry blocks an address", field("GRT-BLOCK-SET") or "?")
+    check(field("GRT-BLOCK-DNS") == "yes", "the block outlasts a change of resolver", field("GRT-BLOCK-DNS") or "?")
+    check(field("GRT-BLOCK-RELOAD") == "yes", "and a reload of the firewall", field("GRT-BLOCK-RELOAD") or "?")
 
     # ---- dns, after
     check(field("GRT-DNS-SET-RC") == "0", "grt-software --dns quad9 --execute")

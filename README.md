@@ -2,7 +2,8 @@
 
 Two Debian-based live distributions built from **one source tree** and **two build profiles**.
 
-Status: **0.1.0 in beta.** Both systems build, boot, install and are tested on every image
+Status: **0.1.0**, the first release: [what is in it, and its known limits](docs/RELEASE-0.1.0.md).
+Both systems build, boot, install and are tested on every image
 by four scripts that boot it in a virtual machine:
 
 - **test-iso**: the boot menu and the self test on a running system (more than ninety checks
@@ -22,9 +23,8 @@ started from, across three boots) and a reproducibility check (two builds of one
 the same image).
 
 What exists: the installer, one engine with a GTK 4 window and a command line, for programs,
-DNS, VPN, persistence and installation to disk; the GRT programs at 0.5.0 on the medium, each
-confined; the branding. Not yet: continuous integration and signed checksums, which wait for
-the public repository at 0.1.0; and the test on real hardware. See
+DNS, VPN, persistence and installation to disk; the GRT programs at 1.0.0 on the medium, each
+confined; the branding. Not yet: signed checksums, and tests on many real computers. See
 [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/BETA-TESTING.md](docs/BETA-TESTING.md).
 
 | | **GRT Snek OS** | **GRT Chik OS** |
@@ -80,6 +80,7 @@ grt-os/
 ├── assets/                       the two systems' logos, as drawn
 ├── scripts/                      fetching, checking, and the tests that boot an image
 └── docs/
+    ├── RELEASE-0.1.0.md          the first release: what is in it, and its known limits
     ├── BETA-TESTING.md           the complete list for the first testers
     ├── PRIORITIES.md             the tie-breaker list and its trade-offs
     ├── ARCHITECTURE.md           how the profiles differ, and why

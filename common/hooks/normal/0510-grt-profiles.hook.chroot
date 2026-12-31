@@ -11,13 +11,12 @@
 #   /dev/udmabuf                           GTK asking to share buffers with
 #                                          the GPU, which it does without
 #
-# The fix belongs in the programs and goes there at their next release. Until
-# then the image carries it: each package's profile is diverted with
-# dpkg-divert before the package is ever installed, so dpkg writes the
+# The fix belongs in the programs, and GRT Office 1.0.0 has all of it. A profile
+# that has everything is left alone: the package installs it, and an update of
+# the program updates it. Only a profile that still lacks something is diverted
+# with dpkg-divert before the package is ever installed, so dpkg writes the
 # packaged file aside, out of /etc/apparmor.d, and the profile in its place is
-# the same file with the lines below added. Generated here from the package in
-# the pool, so a newer package brings its own profile with the same addition,
-# not an old copy of it.
+# the same file with the missing lines below added.
 set -eu
 
 POOL=/usr/share/grt/pool
@@ -78,6 +77,7 @@ DIALOG='
 DESKTOP_ASIDE=/usr/share/grt/desktop-packaged
 mkdir -p "$ASIDE" "$DESKTOP_ASIDE"
 n=0
+whole=0
 d=0
 for deb in "$POOL"/grt-*.deb; do
 	[ -f "$deb" ] || continue
@@ -87,23 +87,26 @@ for deb in "$POOL"/grt-*.deb; do
 		[ -f "$prof" ] || continue
 		name=$(basename "$prof")
 		target=/etc/apparmor.d/$name
-		dpkg-divert --quiet --package grt-os --add --rename --divert "$ASIDE/$name" "$target"
-		body=$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$prof")
-		case "$body" in
-			*'}') ;;
-			*) echo "E: $name does not end with the profile's closing brace" >&2; exit 1 ;;
-		esac
+		add=''
+		grep -q '/usr/share/themes/' "$prof" && grep -q '/dev/udmabuf' "$prof" || add=$ADD
 		case "$name" in
-			usr.bin.grt-sentry)
-				add=$ADD
-				grep -q 'notify-send' "$prof" || add=$ADD$NOTIFY
-				;;
-			*) add=$ADD$DIALOG ;;
+			usr.bin.grt-sentry) grep -q 'notify-send' "$prof" || add=$add$NOTIFY ;;
+			*) grep -q 'recently-used' "$prof" || add=$add$DIALOG ;;
 		esac
-		printf '%s\n%s}\n' "${body%\}}" "$add" > "$target"
-		apparmor_parser -Q -K "$target" >/dev/null \
-			|| { echo "E: $name does not parse with the GRT addition" >&2; exit 1; }
-		n=$((n + 1))
+		if [ -n "$add" ]; then
+			dpkg-divert --quiet --package grt-os --add --rename --divert "$ASIDE/$name" "$target"
+			body=$(sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$prof")
+			case "$body" in
+				*'}') ;;
+				*) echo "E: $name does not end with the profile's closing brace" >&2; exit 1 ;;
+			esac
+			printf '%s\n%s}\n' "${body%\}}" "$add" > "$target"
+			apparmor_parser -Q -K "$target" >/dev/null \
+				|| { echo "E: $name does not parse with the GRT addition" >&2; exit 1; }
+			n=$((n + 1))
+		else
+			whole=$((whole + 1))
+		fi
 		# A program confined to Documents and Downloads is started from its
 		# menu entry inside Documents, so its file dialog opens where it may
 		# write (see /usr/libexec/grt/in-documents). Same diversion as the
@@ -117,9 +120,8 @@ for deb in "$POOL"/grt-*.deb; do
 				--divert "$DESKTOP_ASIDE/$ename" "/usr/share/applications/$ename"
 			# TryExec: the entry is in the image from the start and the
 			# program arrives only when installed. Until then the menu hides it.
-			# Categories: the GRT programs 0.5.0 ship it empty, and the menu put
-			# all eight office programs under "Other". An empty one becomes
-			# Office; one the program sets (GRT Bible: Education) is kept.
+			# Categories: an empty one, as in 0.5.0, put the program under
+			# "Other" and becomes Office; one the program sets is kept.
 			sed -e 's|^Exec=|Exec=/usr/libexec/grt/in-documents |' \
 				-e '/^TryExec=/d' \
 				-e 's/^Categories=[[:space:]]*$/Categories=Office;/' \
@@ -132,7 +134,7 @@ for deb in "$POOL"/grt-*.deb; do
 	done
 	rm -rf "$tmp"
 done
-[ "$n" -gt 0 ] || { echo "E: no GRT profile found in $POOL" >&2; exit 1; }
-echo "I: $n GRT profile(s) carried with the image's addition; the packaged ones divert to $ASIDE"
+[ "$((n + whole))" -gt 0 ] || { echo "E: no GRT profile found in $POOL" >&2; exit 1; }
+echo "I: $whole GRT profile(s) complete, used as packaged; $n carried with the image's addition, the packaged ones divert to $ASIDE"
 [ "$d" -gt 0 ] || { echo "E: no GRT menu entry was set to start in Documents" >&2; exit 1; }
 echo "I: $d GRT menu entr(y/ies) start in Documents; the packaged ones divert to $DESKTOP_ASIDE"

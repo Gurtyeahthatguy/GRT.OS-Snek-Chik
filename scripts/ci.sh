@@ -49,6 +49,7 @@ done < <(find "$ROOT/scripts" "$ROOT/common" "$ROOT/profiles" "$ROOT/build.sh" \
 echo "$n files"
 
 step "3. GRT packages carry their confinement"
+"$ROOT/scripts/fetch-grt-packages.sh" --check || bad "GRT package pins"
 "$ROOT/scripts/check-pool-confinement.sh" "$ROOT/vendor/grt" || bad "package confinement"
 
 step "4. the wrapper packages are reproducible"

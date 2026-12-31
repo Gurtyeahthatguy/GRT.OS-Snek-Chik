@@ -19,6 +19,11 @@ use crate::vpn::{self, Tunnel};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// nftables.conf starts from an empty ruleset, which empties GRT Sentry's table
+/// of blocked addresses too. Its service puts them back; where Sentry is not
+/// installed there is nothing to restart.
+const KEEP_BLOCKS: &str = "systemctl try-restart grt-sentry-firewall.service || true";
+
 /// Clears what systemd-resolved learned from each link, the loopback aside.
 /// After NetworkManager stops handing over the network's servers, the ones it
 /// handed over earlier are still there, and survive resolved's restart.
@@ -155,6 +160,7 @@ pub fn plan(c: &Choices) -> Plan {
     // in place before either is asked to use them, and the kill switch before
     // the tunnel, or there is a moment with neither.
     p.commands.push("nft -f /etc/nftables.conf".into());
+    p.commands.push(KEEP_BLOCKS.into());
     if let Some(dns) = &c.dns {
         p.commands.push("systemctl restart systemd-resolved".into());
         // A reload, not a restart: a restart drops every connection, the
@@ -389,6 +395,7 @@ mod tests {
         let at = |s: &str| p.commands.iter().position(|c| c.starts_with(s)).unwrap();
         assert!(at("nft -f") < at("systemctl restart systemd-resolved"));
         assert!(at("nft -f") < at("nmcli connection up"));
+        assert_eq!(at(KEEP_BLOCKS), at("nft -f") + 1, "GRT Sentry's table is flushed with the rest");
     }
 
     #[test]

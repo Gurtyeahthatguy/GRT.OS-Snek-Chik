@@ -53,7 +53,8 @@ are live systems rebuilt from Debian with every release.
 
 | Version | Supported |
 |---|---|
-| 0.1.0 betas | the newest beta only, for testing |
+| 0.1.0 | yes |
+| 0.1.0 betas and Full Beta | no: install 0.1.0 |
 
 ## Checking a download
 

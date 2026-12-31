@@ -17,6 +17,11 @@ Before=network-pre.target
 Wants=network-pre.target
 DefaultDependencies=no
 After=systemd-sysctl.service
+
+# A reload empties the whole ruleset, GRT Sentry's blocked addresses included;
+# its service puts them back. Where Sentry is not installed this does nothing.
+[Service]
+ExecReload=-/usr/bin/systemctl --no-block try-restart grt-sentry-firewall.service
 EOF
 
 # --- AppArmor profiles: ship only what applies, and enforce all of it ---------
