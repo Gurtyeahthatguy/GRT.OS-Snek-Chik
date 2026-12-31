@@ -57,6 +57,8 @@ which opens by itself.
 - The VPN has never been tried with a real provider.
 - The four browsers are not confined by AppArmor; they rely on their own sandboxes.
 - Tor bridges and Snowflake are blocked by the firewall.
+- GRT Read finds the words of a scan only after you save the file, close it and open it again.
+- On Chik a USB stick plugged in after the start may not be seen: plug it in before.
 - Encrypted DNS and the sign-in pages of hotels and trains do not mix.
 - No printing, by design. No Bluetooth: not yet on Snek, never on Chik.
 
@@ -65,5 +67,5 @@ which opens by itself.
 A bug: an issue in this repository, with the name of the image and what you did. A vulnerability:
 privately, as [SECURITY.md](../SECURITY.md) says.
 
-The images are built from this repository's tag, and two builds of it gave the same bytes. The GRT
-packages inside are pinned in `packages/grt.lock`.
+The images are built from commit dd38222, the one the tag `v0.1.0` names, and two builds of it gave
+the same bytes. The GRT packages inside are pinned in `packages/grt.lock`.

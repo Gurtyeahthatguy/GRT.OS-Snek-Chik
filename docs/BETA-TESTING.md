@@ -1,15 +1,15 @@
-# GRT Snek OS / GRT Chik OS — 0.1.0 Full Beta: the complete test list
+# GRT Snek OS / GRT Chik OS, 0.1.0: the complete test list
 
-Thank you for testing. This is a **beta**, not a release. It boots, installs and has passed its
-automated tests in virtual machines, but it has **never run on real hardware** — that is what we
-need you for.
+Thank you for testing. This is the first release. It boots, installs and has passed its
+automated tests in virtual machines, but **no test on real hardware is recorded yet**: that is what
+we need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `98672c0279011c48800077d1f85188158795d79682f49f5ade4961926ee01e10` |
-| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `5b992a4f931008bb7b870ec41a02477336d2c9acceb6ea25dd0bd1ffe2060f9f` |
+| `grt-snek-os-0.1.0-amd64.iso` | `8036dd366698ebab0ee476ffd60ef439dddd0e9d709103ad3a16a4d64082fb4c` |
+| `grt-chik-os-0.1.0-amd64.iso` | `d26f89bdab3928a790f0296fdb429c03e969ccf5f9c3be71ee7a941e387d962f` |
 
-Both images are built from commit 21eeea2 of this repository, and building that commit again
+Both images are built from commit dd38222 of this repository, and building that commit again
 gives the same bytes.
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
@@ -42,8 +42,8 @@ tests had missed. The ones in the system are fixed:
   from Debian over HTTPS only.
 - **Steam gets the GPU and no other device** (10-01). Its restriction took away nothing in
   beta 6.
-- **If you installed a Full Beta with a sha256 other than the two above, install again.** Those
-  images left the live session's root access on the installed disk: an account named `grt` logged
+- **If you installed a beta or a Full Beta, install again.** Full Beta images built before
+  31 December 2026 left the live session's root access on the installed disk: an account named `grt` logged
   in and became root without a password. These images remove it.
 - **The fail-safe boot entry has the same protections as the normal one**, and uses every
   processor core. Before, it started without them, and a system installed from it kept them off.
@@ -131,7 +131,7 @@ else applies to both, and **should be done on both** if you can.
 
 | ID | Test | Expected |
 |---|---|---|
-| S-01 | `sha256sum grt-*-full-beta-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
+| S-01 | `sha256sum grt-*-os-0.1.0-amd64.iso` (Windows: `certutil -hashfile FILE SHA256`) | Matches the table above exactly |
 | S-02 | Write the image to a USB stick | The stick shows a partition named "GRT Snek OS" / "GRT Chik OS" |
 
 ## How to report
@@ -276,7 +276,7 @@ Do at least one install round with **the network cable unplugged and Wi-Fi off**
 | P-30 | The GRT programs' version: Help → About in the office programs, Settings in Sentry and in Bible | Says 1.0.0 |
 | P-31 | **GRT Paper**: open a `.docx` and an old `.doc` someone sent you, save as `.odt` | Opens and saves; tell us what looks different from Word or LibreOffice |
 | P-32 | **GRT Grid**: open an `.xlsx` with formulas and charts | Values match Excel/LibreOffice |
-| P-33 | **GRT Read**: OCR a scanned page | The words can then be searched and copied. It failed in every image before 0.1.0 |
+| P-33 | **GRT Read**: OCR a scanned page | Save, close and open the file again: the words can then be searched and copied. Searching before that finds nothing, a known limit |
 | P-34 | **GRT Notes** or **Dates**: encrypted backup onto a USB stick (click the stick in the file manager first, so it is opened) | The backup is written to the stick. This permission is new and has never been tried on a real machine |
 | P-36 | `sudo journalctl -k \| grep -c DENIED` after using the GRT programs for a while, Open and Save dialogs included | `0`. Anything else: send us the lines |
 
