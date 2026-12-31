@@ -6,10 +6,10 @@ need you for.
 
 | Image | sha256 |
 |---|---|
-| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `7e9cf7c16f3c5124d4502df9fa714fadd456d8e9a994e4f02e1551400995b8c2` |
-| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `737977e3f49cd29ec720960b3f69f0dd9be226f6c69d63215c4ed8376dd1edbc` |
+| `grt-snek-os-0.1.0-full-beta-amd64.iso` | `98672c0279011c48800077d1f85188158795d79682f49f5ade4961926ee01e10` |
+| `grt-chik-os-0.1.0-full-beta-amd64.iso` | `5b992a4f931008bb7b870ec41a02477336d2c9acceb6ea25dd0bd1ffe2060f9f` |
 
-Both images are built from commit b4bd3fe of this repository, and building that commit again
+Both images are built from commit 21eeea2 of this repository, and building that commit again
 gives the same bytes.
 
 - **Snek** — daily driver with privacy defaults; gaming (Steam via Flatpak) allowed.
@@ -42,6 +42,11 @@ tests had missed. The ones in the system are fixed:
   from Debian over HTTPS only.
 - **Steam gets the GPU and no other device** (10-01). Its restriction took away nothing in
   beta 6.
+- **If you installed a Full Beta with a sha256 other than the two above, install again.** Those
+  images left the live session's root access on the installed disk: an account named `grt` logged
+  in and became root without a password. These images remove it.
+- **The fail-safe boot entry has the same protections as the normal one**, and uses every
+  processor core. Before, it started without them, and a system installed from it kept them off.
 - **An installed system keeps your time zone**, chosen on the account page (9-16). Before, both
   systems were always on UTC, an hour behind in Italy. The live system stays on UTC on purpose.
 - **GRT Sentry's scheduled scan says when it has finished**: its notification was refused by
